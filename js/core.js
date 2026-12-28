@@ -20,7 +20,7 @@ function sessionOf(open){const d=new Date(open);if(isNaN(d))return'';const m=nyM
 
 /* One trade -> everything derived from it. Net P&L is the typed or imported value when present, otherwise computed from prices. */
 function derive(t,cfg={}){
-  const pv=pointValue(t.sym,cfg.pv),size=+t.size||0,fees=+t.fees||0,sg=t.side=='short'?-1:1;
+  const pv=num(t.pv)||pointValue(t.sym,cfg.pv),size=+t.size||0,fees=+t.fees||0,sg=t.side=='short'?-1:1;
   const has=num(t.entry)!=null&&num(t.exit)!=null;
   const pts=has?(t.exit-t.entry)*sg:null;
   const net=num(t.pnl)!=null?+t.pnl:pts!=null?pts*pv*size-fees:0;
@@ -151,12 +151,12 @@ function rowsToTrades(rows,hi,map,o={}){
   return{out,bad};
 }
 /* Price bars: any CSV with time, open, high, low, close. */
-function parseBars(txt){const R=parseCSV(txt),h=(R[0]||[]).map(x=>x.toLowerCase()),ix=k=>h.findIndex(x=>x==k),t=h.findIndex(x=>/^(time|date|datetime|timestamp|date\/time)$/.test(x));
-  if(t<0||['open','high','low','close'].some(k=>ix(k)<0))return null;const v=h.findIndex(x=>/^vol/.test(x));
-  return R.slice(1).map(r=>[Math.round(+new Date(parseDate(r[t]))/6e4),...['open','high','low','close'].map(k=>parseNum(r[ix(k)])),v>-1?parseNum(r[v])||0:0]).filter(b=>b.every(x=>x!=null&&!isNaN(x))).sort((a,b)=>a[0]-b[0])}
+function parseBars(txt){const R=parseCSV(txt),h=(R[0]||[]).map(x=>x.toLowerCase().replace(/[<>]/g,'')),dt=h[0]=='date'&&h[1]=='time',ix=k=>h.findIndex(x=>x==k),t=h.findIndex(x=>/^(time|date|datetime|timestamp|date\/time)$/.test(x));
+  if(t<0||['open','high','low','close'].some(k=>ix(k)<0))return null;const v=h.findIndex(x=>/^(vol|tickvol)/.test(x));
+  return R.slice(1).map(r=>[Math.round(+new Date(parseDate(dt?r[0]+' '+r[1]:r[t]))/6e4),...['open','high','low','close'].map(k=>parseNum(r[ix(k)])),v>-1?parseNum(r[v])||0:0]).filter(b=>b.every(x=>x!=null&&!isNaN(x))).sort((a,b)=>a[0]-b[0])}
 function groupBars(b,m){const o=[];for(const x of b){const k=Math.floor(x[0]/m)*m,l=o[o.length-1];if(l&&l[0]==k){l[2]=Math.max(l[2],x[2]);l[3]=Math.min(l[3],x[3]);l[4]=x[4];l[5]+=x[5]}else o.push([k,...x.slice(1)])}return o}
 function excursion(t,bars,cfg){const a=+new Date(t.open)/6e4,b=+new Date(t.close||t.open)/6e4,w=bars.filter(x=>x[0]>=a&&x[0]<=b);if(!w.length||num(t.entry)==null)return null;
-  const hi=Math.max(...w.map(x=>x[2])),lo=Math.min(...w.map(x=>x[3])),k=pointValue(t.sym,cfg&&cfg.pv)*(+t.size||0),up=t.side=='short'?t.entry-lo:hi-t.entry,dn=t.side=='short'?hi-t.entry:t.entry-lo;return{mfe:Math.max(0,up*k),mae:Math.max(0,dn*k)}}
+  const hi=Math.max(...w.map(x=>x[2])),lo=Math.min(...w.map(x=>x[3])),k=(num(t.pv)||pointValue(t.sym,cfg&&cfg.pv))*(+t.size||0),up=t.side=='short'?t.entry-lo:hi-t.entry,dn=t.side=='short'?hi-t.entry:t.entry-lo;return{mfe:Math.max(0,up*k),mae:Math.max(0,dn*k)}}
 /* "MNQ short 6 27933.75 > 27872 sl 27946 tp 27860 fees 6" or "NQ long +450" */
 function quickParse(s){const t={},w=' '+s.trim().replace(/,/g,'')+' ';let m;
   t.side=/\b(short|sell|sold)\b/i.test(w)?'short':'long';
@@ -196,4 +196,4 @@ function sampleBars(t){let s=0;for(const c of (t.group||t.id)+t.open)s=(s*31+c.c
   const gap=t.exit-P[n],sg=t.side=='short'?-1:1;for(let i=1;i<=n;i++){P[i]+=gap*i/n;if((P[i]-t.stop)*sg<v*.3)P[i]=t.stop+sg*v*.3}P[n]=t.exit;
   for(let i=-1;i>=-45;i--)P[i]=P[i+1]+(rnd()-.5+.05*(t.side=='short'?-1:1))*v*1.7;for(let i=n+1;i<=n+18;i++)P[i]=P[i-1]+(rnd()-.5)*v*1.6;
   const b=[],q=x=>Math.round(x*4)/4;for(let i=-44;i<=n+18;i++){const a=P[i-1],z=P[i],lo=Math.min(a,z)-rnd()*v*.3,hi=Math.max(a,z)+rnd()*v*.3;b.push([o+i,q(a),q(hi),q(lo),q(z),Math.round(200+rnd()*900)])}return b}
-if(typeof module!='undefined')module.exports={derive,stats,tideScore,acctState,parseCSV,parseNum,parseDate,headers,guessMap,findHeader,rowsToTrades,rootSym,quickParse,sampleData,sampleBars,excursion,parseBars,groupBars,sessionOf,weekOf,addDays,today};
+if(typeof module!='undefined')module.exports={num,sum,dtstr,derive,stats,tideScore,acctState,parseCSV,parseNum,parseDate,headers,guessMap,findHeader,rowsToTrades,rootSym,quickParse,sampleData,sampleBars,excursion,parseBars,groupBars,sessionOf,weekOf,addDays,today};
