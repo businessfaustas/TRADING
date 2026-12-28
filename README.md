@@ -1,0 +1,38 @@
+# Tidemark
+
+A trading journal: dashboard, trade log, analytics, prop firm tracking, strategies, study notes, share cards, AI coach and a community feed. Plain HTML, CSS and JavaScript, with no build step.
+
+## Run it
+
+```bash
+python3 -m http.server 8123
+```
+
+Then open http://localhost:8123. Data is kept in that browser. When the page is published as a Claude artifact, each person's journal syncs privately to their account, and the AI coach and shared community feed switch on.
+
+## Files
+
+- `js/core.js`: trade maths, account rules, CSV reading, sample data
+- `js/store.js`: saving, syncing, pictures, downloads
+- `js/ui.js`: charts, dialogs, side panels, themes
+- `js/pages.js`: every page and form
+- `js/share.js`: share cards and video
+- `js/main.js`: routing and actions
+
+## Tests
+
+```bash
+node --test tests/core.test.js
+```
+
+```bash
+node tests/e2e.js
+```
+
+The second one needs the server above running, and Playwright.
+
+## Limits
+
+- No automatic broker sync. That needs a server holding broker logins. Trades come in by hand, quick log or CSV.
+- Drawdown is worked out from closed trades, so open losses are not included.
+- Price charts need a CSV of price bars, since there is no market data feed.

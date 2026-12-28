@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tidemark trading journal</title>
+<meta name="claude:search" content="Tidemark is a trading journal and performance tracker. Log or import trades, review them with charts, screenshots and an execution score, and see win rate, profit factor, R, drawdown and a P&L calendar. Tracks prop firm accounts, drawdown room and payouts, with strategies, study notes, share cards, an AI coach and a community feed. Light grey glass panels with a blue accent; also called a trade log, trade tracker or trading dashboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Manrope:wght@400..800&family=Onest:wght@400..800&family=Space+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="bgd" aria-hidden="true"><i></i><i></i><i></i></div>
+<header id="top">
+  <button type="button" class="b sq mob" data-a="menu" data-d="ol" aria-label="Accounts and limits"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <a href="#dashboard" class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9c3.300-4 6.700-4 10 0s6.700 4 10 0M2 16c3.300-4 6.700-4 10 0s6.700 4 10 0"/></svg><b>Tidemark</b></a>
+  <nav id="nav" aria-label="Main"></nav>
+  <button type="button" class="b sq" data-a="modal" data-d="wallet" aria-label="Wallet and import" title="Wallet and import"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 011 1v11H5a1 1 0 01-1-1zM4 7V6a2 2 0 012-2h11v3M16 13h.01"/></svg></button>
+  <button type="button" class="b sq" data-a="go" data-d="themes" aria-label="Appearance and data" title="Appearance and data"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c2 0 2-1.500 1.500-2.500-.8-1.700.5-3 2-3H18a3 3 0 003-3c0-5-4-9.500-9-9.500zM8 10h.01M12 7.500h.01M16 10h.01"/></svg></button>
+  <button type="button" class="b sq mob" data-a="menu" data-d="or" aria-label="Sessions and today"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"/></svg></button>
+</header>
+<div id="demo" hidden><span>This is sample data so you can look around. Changes to it are not kept. Logging your first trade replaces it.</span> <button type="button" class="b" data-a="begin">Start my own journal</button></div>
+<div id="veil"></div>
+<div id="lay"><aside id="left" aria-label="Accounts and limits"></aside><main id="main"></main><aside id="right" aria-label="Sessions and today"></aside></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+<script src="js/core.js"></script>
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/pages.js"></script>
+<script src="js/share.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
