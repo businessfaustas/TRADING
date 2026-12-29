@@ -1,0 +1,27 @@
+{
+  "name": "tidemark-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted Telegram trading bot for tokens on Base and Ethereum",
+  "scripts": {
+    "start": "node src/main.js",
+    "setup": "node src/setup.js",
+    "test": "node --test --test-force-exit test/*.test.js",
+    "build": "node contracts/build.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ethers": "^6.18.0"
+  },
+  "devDependencies": {
+    "@uniswap/swap-router-contracts": "^1.3.1",
+    "@uniswap/v2-core": "^1.0.1",
+    "@uniswap/v2-periphery": "^1.1.0-beta.0",
+    "@uniswap/v3-core": "^1.0.1",
+    "@uniswap/v3-periphery": "^1.4.4",
+    "ganache": "^7.9.2",
+    "solc": "^0.9.0"
+  }
+}

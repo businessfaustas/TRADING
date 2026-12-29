@@ -21,6 +21,10 @@ Then open http://localhost:8123. Data is kept in that browser. When the page is 
 - `js/share.js`: share cards and video
 - `js/main.js`: routing and actions
 
+## Telegram bot
+
+`telegram-bot/` holds a separate crypto trading bot for Telegram. See its own README.
+
 ## Tests
 
 ```bash
