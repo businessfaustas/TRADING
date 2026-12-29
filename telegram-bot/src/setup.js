@@ -14,10 +14,11 @@ const until = async (f, ok, msg) => { for (; ;) { const v = await f(); if (await
   }, 'Copy it again, then press Enter here.');
   const maxTrade = await until(() => ask('Most to spend on one trade, in ETH', old.maxTrade || '0.01'), good, 'Type an amount such as 0.01.'), dailyLimit = await until(() => ask('Most to spend in 24 hours, in ETH', old.dailyLimit || '0.05'), good, 'Type an amount such as 0.05.');
   const rpc = await ask('Blockchain connection address', old.network == network && old.rpc || n.rpc);
-  let withdrawTo = old.withdrawTo || '';
+  let withdrawTo = old.withdrawTo || '', autoLive = !!old.autoLive;
   if (mode == 'live') {
     if (!n.test) { console.log('\nLIVE MODE uses real money. Most small tokens lose nearly all their value, and nobody can reverse a trade.'); if (!yes(await ask('Type yes to continue', 'no'))) { console.log('Nothing was changed.'); return close(); } }
     withdrawTo = await until(() => ask('Withdrawal address: your own main wallet. Telegram cannot change it', withdrawTo), isAddress, 'That is not a wallet address.'); withdrawTo = getAddress(withdrawTo);
+    autoLive = yes(await ask('Allow autopilot to trade real money on its own, without asking? (yes/no)', autoLive ? 'yes' : 'no'));
     let w = null; if (read('wallet.json', null)) { if (yes(await ask('A bot wallet already exists. Show its private key for a backup?', 'no'))) { try { w = await Wallet.fromEncryptedJson(JSON.stringify(read('wallet.json')), await secret('Password')); console.log(`\n${w.privateKey}\n`); } catch { console.log('Wrong password.'); } } }
     else {
       const k = (await secret('Press Enter to create a new wallet (best), or paste the private key of one used only for this bot')).trim(); w = k ? new Wallet(k) : Wallet.createRandom();
@@ -26,6 +27,6 @@ const until = async (f, ok, msg) => { for (; ;) { const v = await f(); if (await
       write('wallet.json', JSON.parse(await w.encrypt(pw))); console.log(`Bot wallet: ${w.address}`);
     }
   }
-  write('config.json', { amounts: ['0.005', '0.01', '0.05'], paperStart: '1', maxLoss: .15, maxImpact: .1, maxSlip: .1, minLiq: n.minLiq, gasReserve: n.gasReserve, maxGas: n.maxGas, ...(old.network == network ? old : {}), mode, network, token, maxTrade, dailyLimit, rpc, withdrawTo, owner: old.token == token ? old.owner : undefined });
+  write('config.json', { amounts: ['0.005', '0.01', '0.05'], paperStart: '1', maxLoss: .15, maxImpact: .1, maxSlip: .1, minLiq: n.minLiq, gasReserve: n.gasReserve, maxGas: n.maxGas, ...(old.network == network ? old : {}), mode, network, token, maxTrade, dailyLimit, rpc, withdrawTo, autoLive, owner: old.token == token ? old.owner : undefined });
   console.log(`\nSaved in ${DIR}. Now run start.bat.`); close();
 })().catch(e => { console.error(e.message); process.exit(1); });

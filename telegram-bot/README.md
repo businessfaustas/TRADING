@@ -19,6 +19,14 @@ Send a token's contract address. The bot tests a purchase and a sale, shows the 
 
 Copy trades, launch buys, dip buys, stop losses and take profits run without asking once you have set them up.
 
+## Autopilot
+
+Send `/auto 0.05` to give it a budget of 0.05 ETH. It watches for new Uniswap pools against ETH and buys a token when it passes the safety checks, its pool holds at least 5 ETH, and its price rose 10% or more over 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
+
+It sells at +50%, at -25%, on a 20% fall after a good rise, or after 60 minutes. It stops by itself after losing half the budget. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
+
+These rules are a starting point, not a proven strategy. Practice results are kinder than real ones: they ignore network fees, other bots and the delay before a trade lands. It cannot protect you when a pool is emptied in one transaction. With real money it stays off unless you allow it in setup. To change the rules, add an `"auto"` entry to `data/config.json`, for example `"auto": { "tp": 1, "sl": 0.2, "watchMin": 5 }`.
+
 ## Change limits or go live
 
 Double-click **setup.bat**. Limits, the wallet key and the withdrawal address can only be changed here, never from Telegram. So someone who gets into your Telegram can trade within your limits, but cannot see your key or send money to their own address.

@@ -7,6 +7,7 @@ const HELP = `<b>What I can do</b>
 Send a token's contract address to check it and buy.
 /positions: what you hold, sell, stop loss, take profit
 /orders: waiting orders
+/auto AMOUNT: let me find and trade new tokens with that budget
 /launch ADDRESS AMOUNT: buy as soon as a new token's pool opens
 /copy: follow another wallet's trades
 /wallet: balance and limits
@@ -38,7 +39,7 @@ class Bot {
 
   async text(t) {
     const [c, ...a] = t.split(/\s+/), cmd = c.toLowerCase().replace(/@\w+$/, '');
-    if (cmd[0] == '/') { this.ask = null; const f = { '/start': () => this.home(), '/help': () => this.send(HELP), '/menu': () => this.home(), '/wallet': () => this.wallet(), '/positions': () => this.positions(), '/orders': () => this.orders(), '/copy': () => this.leaders(), '/history': () => this.history(), '/settings': () => this.settings(), '/launch': () => this.launch(a), '/stop': () => this.stop(true), '/resume': () => this.stop(false) }[cmd]; return f ? f() : this.send(HELP); }
+    if (cmd[0] == '/') { this.ask = null; const f = { '/start': () => this.home(), '/help': () => this.send(HELP), '/menu': () => this.home(), '/wallet': () => this.wallet(), '/positions': () => this.positions(), '/orders': () => this.orders(), '/copy': () => this.leaders(), '/history': () => this.history(), '/settings': () => this.settings(), '/launch': () => this.launch(a), '/auto': () => this.auto(a[0]), '/stop': () => this.stop(true), '/resume': () => this.stop(false) }[cmd]; return f ? f() : this.send(HELP); }
     if (isAddress(t)) { if (this.ask?.addr) { const f = this.ask.f; this.ask = null; return f(getAddress(t)); } this.ask = null; return this.token(getAddress(t)); }
     if (this.ask) { const f = this.ask.f; this.ask = null; return f(t); } return this.send(HELP);
   }
@@ -49,7 +50,7 @@ class Bot {
     const [k, x, y] = d.split(':'), e = this.eng; this.ask = null;
     if (k == 'y') { const o = this.ok.get(x); this.ok.delete(x); if (!o || o.t < this.now()) return this.send('That offer has expired. Nothing was done.'); await this.send('Working on it…'); const r = await o.f(); return r?.text && this.say(r.text, r); }
     if (k == 'n') { this.ok.delete(x); return this.send('Cancelled. Nothing was done.'); }
-    const go = { home: () => this.home(), pos: () => this.positions(), ord: () => this.orders(), wal: () => this.wallet(), cp: () => this.leaders(), his: () => this.history(), set: () => this.settings(), stop: () => this.stop(true), go: () => this.stop(false), help: () => this.send(HELP),
+    const go = { auto: () => this.auto(), aon: () => this.q('What budget, in ETH? For example 0.05', v => this.auto(v)), aoff: () => this.auto('off'), asell: () => this.auto('sell'), home: () => this.home(), pos: () => this.positions(), ord: () => this.orders(), wal: () => this.wallet(), cp: () => this.leaders(), his: () => this.history(), set: () => this.settings(), stop: () => this.stop(true), go: () => this.stop(false), help: () => this.send(HELP),
       t: () => this.token(x), p: () => this.position(x), b: () => y ? this.buy(x, y) : this.q('How much ETH? For example 0.01', v => this.buy(x, v)),
       s: () => y ? this.sell(x, +y / 100) : this.q('What percent of it? For example 30', v => { v = num(v); if (!(v > 0 && v <= 100)) throw new Refused('Send a number from 1 to 100.'); return this.sell(x, v / 100); }),
       o: () => this.askOrder(x, y), d: () => this.dip(x), x: () => { const o = e.s.orders.find(o => o.id == x); e.take({ id: +x }); e.save(); return this.send(o ? 'Order removed.' : 'That order is already gone.'); }, r: () => { const o = e.s.orders.find(o => o.id == x); if (o) { o.paused = false; o.fails = 0; e.save(); } return this.send(o ? 'Watching that order again.' : 'That order is already gone.'); },
@@ -57,7 +58,7 @@ class Bot {
       sl: () => { const v = +x; if (!(v >= .5 && v <= e.cfg.maxSlip * 100)) return; e.s.slip = v / 100; e.save(); return this.settings(); }, w: () => this.withdraw() }[k]; return go?.();
   }
 
-  async home() { const e = this.eng; return this.send(`<b>Tidemark bot</b> on ${h(e.chain.net.name)}\n${this.tag}\n\nBalance ${eth(await e.cash())}\n${Object.keys(e.s.pos).length} positions, ${e.s.orders.length} orders${e.s.stopped ? '\n<b>Buying is stopped.</b>' : ''}\n\nSend a token's contract address to check it.`, [[b('Positions', 'pos'), b('Orders', 'ord')], [b('Wallet', 'wal'), b('Copy trading', 'cp')], [b('History', 'his'), b('Settings', 'set')], [e.s.stopped ? b('Allow buying', 'go') : b('Stop buying', 'stop'), b('Help', 'help')]]); }
+  async home() { const e = this.eng; return this.send(`<b>Tidemark bot</b> on ${h(e.chain.net.name)}\n${this.tag}\n\nBalance ${eth(await e.cash())}\n${Object.keys(e.s.pos).length} positions, ${e.s.orders.length} orders${e.s.stopped ? '\n<b>Buying is stopped.</b>' : ''}\n\nSend a token's contract address to check it.`, [[b('Positions', 'pos'), b('Orders', 'ord')], [b('Wallet', 'wal'), b('Copy trading', 'cp')], [b('History', 'his'), b('Settings', 'set')], [b('Autopilot', 'auto')], [e.s.stopped ? b('Allow buying', 'go') : b('Stop buying', 'stop'), b('Help', 'help')]]); }
   async usd(wei) { const u = this.eng.chain.net.usdc; if (!u) return ''; if (!this.px || this.now() - this.px.t > 60000) { const q = await this.eng.chain.quote(u, true, 10n ** 17n).catch(() => null); if (!q) return ''; this.px = { t: this.now(), v: Number(q.out) / 1e5 }; } return ` ($${(Number(formatEther(wei)) * this.px.v).toLocaleString('en-US', { maximumFractionDigits: 2 })})`; }
 
   async token(a) {
@@ -93,6 +94,14 @@ class Bot {
   dip(a) { const e = this.eng; return this.q('Send the drop and the amount. For example <b>10 0.01</b> buys with 0.01 ETH if the price falls 10%.', async t => { const [x, y] = t.replace('%', '').split(/\s+/), v = +num(x || ''), wei = this.wei(y || ''); if (!(v > 0 && v < 95)) throw new Refused('The drop must be between 1 and 95.'); if (wei > e.maxTrade) throw new Refused(`That is over your limit of ${formatEther(e.maxTrade)} per trade.`); const c = await e.check(a, wei); if (c.problems.length) throw new Refused(c.problems.join(' ')); const o = e.addOrder({ kind: 'dip', token: a, sym: c.t.sym, x: v / 100, wei: String(wei), want: String(c.out * 10000n / BigInt(Math.round((1 - v / 100) * 10000))), till: this.now() + 7 * 864e5 }); return this.send(`${this.line(o)}. It expires in 7 days.`); }); }
   async launch([a, v]) { const e = this.eng; if (!isAddress(a || '')) return this.send('Send it like this: /launch ADDRESS 0.01'); a = getAddress(a); const wei = this.wei(v || ''); if (wei > e.maxTrade) throw new Refused(`That is over your limit of ${formatEther(e.maxTrade)} per trade.`); const t = await e.chain.token(a); if (!t) throw new Refused('That address is not a token on this network.');
     return this.confirm(`Buy ${code(t.sym)} with <b>${eth(wei)}</b> as soon as its pool opens and passes the checks?\nNew tokens are the riskiest thing here. Most lose nearly all their value.\nI will not ask again before buying. It expires in 24 hours.`, 'Set launch buy', () => { e.addOrder({ kind: 'launch', token: a, sym: t.sym, wei: String(wei), till: this.now() + 864e5 }); return { text: 'Launch buy is set.' }; }); }
+  auto(v) {
+    const e = this.eng, A = e.auto, r = A.r;
+    if (/^off$/i.test(v || '')) { A.off(); return this.send('Autopilot is off. It will not buy. It still sells what it holds by its rules.'); }
+    if (/^sell$/i.test(v || '')) { if (!A.held().length) return this.send('Autopilot holds nothing.'); return this.confirm('Switch autopilot off and sell everything it holds?', 'Sell all', async () => { A.off(); const out = []; for (const [t, p] of A.held()) { try { out.push((await e.sell(t, 1, { why: 'You' })).text); } catch (x) { if (!(x instanceof Refused)) throw x; out.push(`${p.sym}: ${x.message}`); } } return { text: out.join('\n') }; }); }
+    if (!v) return this.send(`${this.tag}\n${h(A.report())}\n\nIt buys new tokens that pass the safety checks and rose ${r.rise * 100}% or more over ${r.watchMin} minutes. It sells at +${r.tp * 100}%, at -${r.sl * 100}%, on a ${r.trail * 100}% fall from a good high, or after ${r.holdMin} minutes.`, [A.a.on ? [b('Turn off', 'aoff')] : [b('Start', 'aon')], ...(A.held().length ? [[b('Sell all and stop', 'asell')]] : [])]);
+    const budget = this.wei(v), size = budget / BigInt(r.maxOpen) < e.maxTrade ? budget / BigInt(r.maxOpen) : e.maxTrade;
+    return this.confirm(`Start autopilot with a budget of <b>${eth(budget)}</b>?\n${eth(size)} a trade, up to ${r.maxOpen} at once. It buys and sells without asking, and stops if it loses half the budget.\nYour 24-hour limit of ${formatEther(e.daily)} ETH still applies.\n\n<b>Most new tokens go to zero.</b> Selling rules cannot help when the pool is emptied in one go.`, 'Start', () => { A.start(budget); return { text: 'Autopilot is on. It watches each new token for a while first, so the first trade can take 10 minutes or much longer. /auto shows what it is doing.' }; });
+  }
   orders() { const O = this.eng.s.orders; return O.length ? this.send(`<b>Orders</b>\n\n${O.map(o => `${o.id}. ${code(o.sym)} ${this.line(o)}`).join('\n')}`, O.map(o => [b(`Remove ${o.id}`, 'x:' + o.id), ...(o.paused ? [b(`Retry ${o.id}`, 'r:' + o.id)] : [])])) : this.send('No orders are waiting.'); }
 
   leaders() { const L = this.eng.s.leaders; return this.send(`<b>Copy trading</b>\n${L.length ? L.map(l => `${h(l.name)}, up to ${l.max} ETH a trade\n${code(l.addr)}`).join('\n') : 'You are not copying anyone.'}\n\nI buy after them, so usually at a worse price. I copy trades made with ETH, once per token, and sell the same share when they sell.`, [[b('Copy a wallet', 'ca')], ...L.map(l => [b('Stop ' + l.name, 'cx:' + l.addr)])]); }

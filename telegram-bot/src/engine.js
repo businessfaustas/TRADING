@@ -30,7 +30,7 @@ class Engine {
     const reserve = this.live ? parseEther(this.cfg.gasReserve) : 0n; if (await this.cash() < wei + reserve) throw new Refused(`Not enough balance.${this.live ? ` Keep ${this.cfg.gasReserve} aside for network fees.` : ''}`);
     const c = await this.check(token, wei); if (c.problems.length) { const e = new Refused(c.problems.join(' ')); e.blocked = true; throw e; }
     let min = this.min(c); if (o.min) { if (c.expect < o.min) throw new Refused('The price moved while you were deciding. Nothing was bought. Check the new price.'); if (o.min > min) min = o.min; }
-    const m = { kind: 'buy', token, sym: c.t.sym, dec: c.t.dec, wei: String(wei), sellTax: c.sellTax, why: o.why || 'You', leader: o.leader, order: o.order };
+    const m = { kind: 'buy', token, sym: c.t.sym, dec: c.t.dec, wei: String(wei), sellTax: c.sellTax, why: o.why || 'You', leader: o.leader, order: o.order, auto: o.auto };
     this.s.spends.push({ t: this.now(), wei: String(wei) });
     if (!this.live) { this.s.cash = String(B(this.s.cash) - wei); this.take(m.order); const r = this.bought(m, c.expect, 0n); this.save(); return r; }
     try { return await this.send(this.chain.buyTx(token, c.route, wei, min, this.me, this.till()), m); } catch (e) { if (!this.s.pending) { this.s.spends.pop(); this.save(); } throw e; }
@@ -93,12 +93,13 @@ class Engine {
   putBack(m) { if (m.order && !this.s.orders.some(x => x.id == m.order.id)) { const fails = (m.order.fails || 0) + 1; this.s.orders.push({ ...m.order, fails, paused: fails >= 3 }); } }
 
   bought(m, got, gas) {
-    const p = this.s.pos[m.token] ??= { sym: m.sym, dec: m.dec, qty: '0', cost: '0', t: this.now(), leader: m.leader }; p.qty = String(B(p.qty) + got); p.cost = String(B(p.cost) + B(m.wei) + gas); p.tax = m.sellTax;
+    const p = this.s.pos[m.token] ??= { sym: m.sym, dec: m.dec, qty: '0', cost: '0', t: this.now(), leader: m.leader }; p.qty = String(B(p.qty) + got); p.cost = String(B(p.cost) + B(m.wei) + gas); p.tax = m.sellTax; if (m.auto) p.auto = true; else delete p.auto; // buying more by hand takes it over
     this.log({ side: 'buy', sym: m.sym, token: m.token, qty: String(got), wei: m.wei, gas: String(gas), why: m.why });
     return { kind: 'buy', token: m.token, text: `Bought ${amt(got, m.dec)} ${m.sym} for ${eth(m.wei)}.` };
   }
   sold(m, qty, wei, gas) {
     const p = this.s.pos[m.token], all = B(p?.qty || qty), part = all > 0n ? B(p?.cost || 0) * qty / all : 0n, pnl = wei - gas - part;
+    if (p?.auto && this.s.auto) { this.s.auto.pnl = String(B(this.s.auto.pnl) + pnl); if (m.all || all <= qty) { this.s.auto.sold++; if (pnl > 0n) this.s.auto.won++; } }
     if (p) { p.qty = String(all - qty); p.cost = String(B(p.cost) - part); if (m.all || all <= qty) { delete this.s.pos[m.token]; this.s.orders = this.s.orders.filter(o => o.token != m.token || !SELL.includes(o.kind)); } }
     this.log({ side: 'sell', sym: m.sym, token: m.token, qty: String(qty), wei: String(wei), gas: String(gas), pnl: String(pnl), why: m.why });
     return { kind: 'sell', token: m.token, pnl, text: `Sold ${amt(qty, m.dec)} ${m.sym} for ${eth(wei)}. ${pnl < 0n ? 'Loss' : 'Profit'} ${eth(pnl < 0n ? -pnl : pnl)}${part > 0n ? ` (${pct(Number(pnl) / Number(part))})` : ''}.` };
@@ -113,7 +114,7 @@ class Engine {
     try {
       if (this.s.pending) { const r = await this.lock(() => this.settle()); if (r) await this.say(r.text, r); if (this.s.pending) return; }
       const by = o => SELL.includes(o.kind) ? 0 : 1; for (const o of this.s.orders.slice().sort((a, b) => by(a) - by(b))) { if (o.paused || !this.s.orders.includes(o)) continue; await this.order(o); if (this.s.pending) return; }
-      await this.copy(); if (this.down > 4) await this.say('Connection is back. Orders are being watched again.'); this.down = 0;
+      await this.copy(); if (this.auto) { if (this.s.pending) return; await this.auto.tick(); } if (this.down > 4) await this.say('Connection is back. Orders are being watched again.'); this.down = 0;
     } catch (e) { if (++this.down == 5) await this.say('I cannot reach the blockchain. Stop losses and other orders are NOT being watched until this is fixed. I keep trying.'); this.err = e.message; } finally { this.busy = false; }
   }
 
