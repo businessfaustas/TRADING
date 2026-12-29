@@ -25,7 +25,7 @@ const flow=async cloud=>{const c=await b.newContext({viewport:{width:1500,height
  // trade page: plan, emotion, notes, bars, drawing
  const id=t.find(x=>x.group).id;await open('#journal-'+id);await p.click('[data-a=plan] >> nth=0');await p.click('[data-d$="|pos|Calm"]');await p.fill('#tn','Waited '+X);
  const bars='time,open,high,low,close,volume\n'+Array.from({length:60},(_,i)=>{const d=new Date(new Date('2026-12-22T10:10').getTime()+i*6e4);const v=27935-i;return[d.toISOString(),v,v+3,v-3,v-1,100].join(',')}).join('\n');fs.writeFileSync(TMP+'/b'+!!cloud+'.csv',bars);await p.setInputFiles('#bars',TMP+'/b'+!!cloud+'.csv');await p.waitForSelector('.price svg');
- await p.click('[data-a=tool][data-d=line]');const bx=await p.locator('.price').first().boundingBox();await p.mouse.move(bx.x+80,bx.y+80);await p.mouse.down();await p.mouse.move(bx.x+260,bx.y+160);await p.mouse.up();await p.waitForTimeout(100);
+ await p.click('[data-a=tool][data-d=line]');await p.waitForTimeout(250);const bx=await p.locator('.price').first().boundingBox();await p.mouse.move(bx.x+80,bx.y+80);await p.mouse.down();await p.mouse.move(bx.x+260,bx.y+160);await p.mouse.up();await p.waitForTimeout(100);
  let q=(await T()).find(x=>x.id==id);assert.equal(q.plan,'yes');assert.deepEqual(q.pos,['Calm']);assert.match(q.notes,/^Waited/);assert.equal(q.draws.length,1);
  // payout, note, board, plan, checklist
  await open('#propfirm');await p.click('.ax [data-d^=payout]');await p.fill('#f-amt','300');await p.click('dialog footer .pri');assert.match(await p.textContent('.ax'),/\$300/);

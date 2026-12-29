@@ -21,3 +21,7 @@ t('reimport gives the same ids; identical fills stay separate; bad rows are list
 t('quick log',()=>{const q=C.quickParse('MNQ short 6 27933.75 > 27872 sl 27946 fees 6');a.deepEqual([q.sym,q.side,q.size,q.entry,q.exit,q.stop,q.fees],['MNQ','short',6,27933.75,27872,27946,6]);const p=C.quickParse('nq long +450');a.equal(p.pnl,450);a.equal(p.sym,'NQ');a.equal(C.quickParse('-120 es').pnl,-120);a.equal(C.quickParse('hello'),null)});
 t('sessions use New York time',()=>{a.equal(C.sessionOf('2026-12-22T14:35:00Z'),'NY AM');a.equal(C.sessionOf('2026-12-22T08:00:00Z'),'London');a.equal(C.sessionOf('2026-12-22T02:00:00Z'),'Asia')});
 t('sample trades: bars touch entry and exit',()=>{const s=C.sampleData(),x=Object.values(s.trades);a.ok(x.length>40);const b=C.sampleBars(x[0]);a.ok(b.every(k=>k[2]>=k[3]));a.ok(C.excursion(x[0],b).mfe>=0)});
+t('chart review answers are cleaned',()=>{const{cleanReview:c,planRR}=require('../js/core.js');
+ a.equal(c('x'),null);a.equal(c({chart:true}),null);a.equal(c({chart:false}).chart,false);
+ const r=c({sym:'XAUUSD',side:'short',entry:'2650',stop:2655,target:2635,exit:'n/a',summary:'S',checks:[{k:'entry',v:'good',why:'w'},{k:'entry',v:'weak'},{k:'zz',v:'good'},{k:'stop',v:'<b>'}],good:['a',3,''],suggestions:'no'});
+ a.equal(r.entry,2650);a.equal(r.exit,null);a.equal(r.checks.length,1);a.deepEqual(r.good,['a']);a.deepEqual(r.suggestions,[]);a.equal(planRR(r),3);a.equal(planRR({...r,side:'long'}),null)});

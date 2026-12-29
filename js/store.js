@@ -1,6 +1,8 @@
 /* Storage. Every change is written to this browser (IndexedDB) at once. Inside Claude it also syncs to the
    viewer's private area of the page database; changes made before that connects wait in `pend`. */
-const COLS=['trades','accounts','strategies','notes','boards','days','candles','certs','links','chats','settings'];
+const COLS=['trades','accounts','strategies','notes','boards','days','candles','certs','links','chats','reviews','settings'];
+/* Kept for real even while the sample journal is showing. */
+const REAL={settings:1,reviews:1};
 const DEF={id:'main',name:'',theme:'auto',accent:'#1f5cff',font:'Onest',radius:18,bg:'orbs',btn:'pill',cur:'$',dec:2,plColor:'mono',mode:'live',be:5,copiesOnce:false,hide:false,guard:{maxLoss:'',maxTrades:''},check:['Higher timeframe bias marked','Key levels drawn','News checked','Risk per trade set'],pv:{},started:false};
 const D={},pend={},S={ready:false,cloud:null,status:'local',demo:null,feed:{},likes:{},people:{},me:'me'};
 COLS.forEach(c=>{D[c]={};pend[c]={}});
@@ -12,13 +14,13 @@ let kvT={};const kvSet=(k,f)=>{clearTimeout(kvT[k]);kvT[k]=setTimeout(()=>{if(!i
 const saveLocal=c=>{kvSet('col:'+c,()=>D[c]);kvSet('pend:'+c,()=>pend[c])};
 const isDemo=()=>S.ready&&!cfg().started&&!Object.keys(D.trades).length&&!Object.keys(D.accounts).length;
 /* Everything reads through here, so the sample journal never mixes with real data. */
-const col=c=>{if(c!='settings'&&isDemo()){S.demo??=sampleData();return S.demo[c]||{}}return D[c]};
+const col=c=>{if(!REAL[c]&&isDemo()){S.demo??=sampleData();return S.demo[c]||{}}return D[c]};
 const all=c=>Object.values(col(c));
 const clean=o=>JSON.parse(JSON.stringify(o));
 function put(c,o,quiet){o=clean(o);
-  if(c!='settings'&&isDemo()){(S.demo??=sampleData())[c]??={};S.demo[c][o.id]=o;bump();if(!quiet)render();return o}
+  if(!REAL[c]&&isDemo()){(S.demo??=sampleData())[c]??={};S.demo[c][o.id]=o;bump();if(!quiet)render();return o}
   D[c][o.id]=o;pend[c][o.id]=1;if(c=='settings')S.cfg=null;saveLocal(c);bump();push(c,o.id);if(!quiet)render();return o}
-function del(c,id){if(c!='settings'&&isDemo()){delete S.demo[c][id];bump();render();return}
+function del(c,id){if(!REAL[c]&&isDemo()){delete S.demo[c][id];bump();render();return}
   delete D[c][id];pend[c][id]=1;saveLocal(c);bump();push(c,id);render()}
 const setCfg=(o,quiet)=>put('settings',{...cfg(),...o},quiet);
 function startReal(){if(!isDemo())return false;S.cfg=null;D.settings.main={...cfg(),started:true};S.cfg=null;put('settings',D.settings.main,true);S.demo=null;bump();return true}
@@ -57,7 +59,7 @@ async function boot(){
     softRender()},e=>{clearTimeout(t);S.ready=true;setStatus('offline');softRender()}));
   const sub=(p,k)=>db.collection(p).onSnapshot(async s=>{S[k]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));if(k=='feed'&&user.profiles){const ids=[...new Set(Object.values(S.feed).map(x=>String(x.uid)))].slice(0,100);try{S.people=await user.profiles(ids)||{}}catch{}}if(route.p=='community')softRender()},()=>{});
   sub('feed','feed');sub('likes','likes');
-  [S.assets,S.dl,S.ai]=await Promise.all(['assets','downloads','sample'].map(n=>claude.use(n)));softRender();
+  [S.assets,S.dl,S.ai]=await Promise.all(['assets','downloads','sample'].map(n=>claude.use(n)));S.aiImg=(await Promise.resolve(S.ai?.limits?.()).catch(()=>null))?.images;softRender();
 }
 addEventListener('online',flush);
 /* Shared feed */

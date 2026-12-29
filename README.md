@@ -1,6 +1,6 @@
 # Tidemark
 
-A trading journal: dashboard, trade log, analytics, prop firm tracking, strategies, study notes, share cards, AI coach and a community feed. Plain HTML, CSS and JavaScript, with no build step.
+A trading journal: dashboard, trade log, analytics, prop firm tracking, strategies, study notes, share cards, AI coach, chart review from screenshots and a community feed. Plain HTML, CSS and JavaScript, with no build step.
 
 ## Run it
 
@@ -17,6 +17,7 @@ Then open http://localhost:8123. Data is kept in that browser. When the page is 
 - `js/store.js`: saving, syncing, pictures, downloads
 - `js/ui.js`: charts, dialogs, side panels, themes
 - `js/pages.js`: every page and form
+- `js/review.js`: chart review from screenshots
 - `js/share.js`: share cards and video
 - `js/main.js`: routing and actions
 
@@ -36,6 +37,10 @@ node --test tests/mt5.test.js
 
 ```bash
 node tests/e2e-mt5.js
+```
+
+```bash
+node tests/e2e-review.js
 ```
 
 The `e2e` ones need the server above running, and Playwright.

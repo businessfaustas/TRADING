@@ -1,6 +1,6 @@
 /* Rendering, routing and every action. */
 let focusHold=false;
-function render(){focusHold=false;const m=$('#main'),ae=document.activeElement,id=ae&&m.contains(ae)?ae.id:'',ss=id&&'selectionStart'in ae?safe(()=>[ae.selectionStart,ae.selectionEnd]):null,dv=id&&['msg','pt','rp','csvp'].includes(id)?ae.value:null,keep=['msg','pt','rp'].map(i=>[i,$('#'+i)?.value]);
+function render(){focusHold=false;const m=$('#main'),ae=document.activeElement,id=ae&&m.contains(ae)?ae.id:'',ss=id&&'selectionStart'in ae?safe(()=>[ae.selectionStart,ae.selectionEnd]):null,dv=id&&['msg','pt','rp','csvp','revn'].includes(id)?ae.value:null,keep=['msg','pt','rp'].map(i=>[i,$('#'+i)?.value]);
   charts=charts.slice(0,0);ro.disconnect();
   $('#nav').innerHTML=NAV.map(([k,l,i])=>`<a href="#${k}" ${route.p==k?'aria-current=page':''}>${ic(i)}<span>${l}</span></a>`).join('');
   m.innerHTML=S.ready?P[route.p]():'<div class=empty><b>Opening your journal</b><p>Fetching your saved trades.</p></div>';m.dataset.p=route.p;
@@ -18,7 +18,7 @@ function readHash(){const h=decodeURIComponent(location.hash.slice(1)),i=h.index
 addEventListener('hashchange',readHash);
 
 const trade=id=>({...rowsAll().find(x=>x.t.id==id).t});
-const A={
+const A={...revA,
 go:d=>{close_();go(...d.split('-'))},modal:d=>{const i=d.indexOf(':');if(d=='wallet')S.imp=null;open_(i<0?d:d.slice(0,i),i<0?undefined:d.slice(i+1))},close:()=>close_(),
 trade:d=>{close_();go('journal',d)},openDay:d=>open_('openDay',d),share:d=>open_('share',d),hide:()=>setCfg({hide:!cfg().hide}),mode:d=>setCfg({mode:d}),
 score:d=>{V.score=d;render()},jt:d=>{V.jt=d;V.show=40;render()},jv:d=>{V.jv=d;render()},more:()=>{V.show+=40;render()},an:d=>{V.an=d;render()},
@@ -29,8 +29,8 @@ emo:d=>{const[id,k,e]=d.split('|'),t=trade(id),s=new Set(t[k]||[]);s.has(e)?s.de
 undraw:id=>{const t=trade(id);put('trades',{...t,draws:t.draws.slice(0,-1)})},delShot:d=>{const[id,i]=d.split('|');ask('Remove this screenshot?','It is taken off this trade.','Remove',()=>{const t=trade(id);put('trades',{...t,shots:t.shots.filter((_,k)=>k!=i)})})},
 acctView:id=>{go('propfirm');setTimeout(()=>document.getElementById('ac-'+id)?.scrollIntoView({behavior:'smooth',block:'center'}),60)},acctTrades:id=>{V.ja=id;V.jt='trades';go('journal')},
 archive:id=>{const a=acct(id);close_();put('accounts',{...a,archived:!a.archived})},delMove:d=>{const[id,k,i]=d.split('|'),a=acct(id);put('accounts',{...a,[k]:a[k].filter((_,n)=>n!=i)});open_('account',id)},
-askDel:d=>{const[c,id]=[d.slice(0,d.indexOf(':')),d.slice(d.indexOf(':')+1)],o=col(c)[id]||{},n={trades:'trade',accounts:'account',notes:'note',boards:'board',strategies:'strategy',links:'link',certs:'certificate'}[c],k=c=='accounts'?rowsAll().filter(x=>x.t.acct==id).length:0;
-  ask(`Delete this ${n}?`,`${esc(o.name||o.title||(o.sym?o.sym+', '+(o.open||'').slice(0,10):'It'))} will be removed for good.${k?` Its ${k} trades stay in your journal without an account. Archive it instead to keep the history.`:''}`,'Delete',()=>{if(c=='trades'){if(col('candles')[id])del('candles',id);if(route.id==id)go('journal')}del(c,id)})},
+askDel:d=>{const[c,id]=[d.slice(0,d.indexOf(':')),d.slice(d.indexOf(':')+1)],o=col(c)[id]||{},n={trades:'trade',accounts:'account',notes:'note',boards:'board',strategies:'strategy',links:'link',certs:'certificate',reviews:'review'}[c],k=c=='accounts'?rowsAll().filter(x=>x.t.acct==id).length:0;
+  ask(`Delete this ${n}?`,`${esc(o.name||o.title||(c=='reviews'?'This chart review':o.sym?o.sym+', '+(o.open||'').slice(0,10):'It'))} will be removed for good.${k?` Its ${k} trades stay in your journal without an account. Archive it instead to keep the history.`:''}`,'Delete',()=>{if(c=='trades'){if(col('candles')[id])del('candles',id);if(route.id==id)go('journal')}del(c,id);if(c=='reviews')go('review')})},
 note:id=>{V.note=id;V.edit=false;render()},edit:d=>{V.edit=d=='1';render()},st:d=>{V.st=d;render()},newNote:()=>{const n=put('notes',{id:uid(),title:'New note',folder:col('notes')[V.note]?.folder||'Unfiled',body:'',at:Date.now()},true);V.note=n.id;V.edit=true;render();$('#nt')?.select()},
 board:d=>{V.board=d;render()},newBoard:()=>{const b=put('boards',{id:uid(),name:'New board',cards:[]},true);V.board=b.id;render();$('#bname')?.select()},
 addCard:id=>{const b=col('boards')[id],n=b.cards.length;put('boards',{...b,cards:[...b.cards,{id:uid(),x:4+n%4*22,y:4+(n%5)*14,c:n%4,t:''}]});$$('.stk textarea').at(-1)?.focus()},
@@ -62,9 +62,9 @@ const F={
 ask:()=>{const f=S.askFn;close_();f()},
 quick:v=>{const q=quickParse(v.line||'');if(!q)return'That line needs a symbol and either entry > exit or a result such as +450.';saveTrades([{...q,open:today_(),close:today_(),acct:v.acct}],true);close_()},
 trade:async(v,f)=>{const sym=rootSym(v.sym.trim());if(!sym)return'Add a symbol, such as MNQ.';if(!v.open)return'Add the time you opened the trade.';if(v.close&&v.close<v.open)return'The close time is before the open time.';if(v.pnl===''&&(v.entry===''||v.exit===''))return'Add entry and exit prices, or type the net P&L.';if(!(+v.size>0))return'Size must be more than zero.';
-  const old=v.id?trade(v.id):{id:uid(),shots:[]},t={...old,sym,side:v.side,size:+v.size,acct:v.acct,open:v.open,close:v.close,entry:nn(v.entry),exit:nn(v.exit),stop:nn(v.stop),target:nn(v.target),fees:nn(v.fees)||0,pnl:nn(v.pnl),strat:v.strat,plan:v.plan,mfe:nn(v.mfe),mae:nn(v.mae),notes:v.notes,pos:EMO.pos.filter(e=>v['e_'+e]),neg:EMO.neg.filter(e=>v['e_'+e])};
+  const old=v.id?trade(v.id):{id:uid(),shots:[...(col('reviews')[v.rev]?.shots||[])]},t={...old,sym,side:v.side,size:+v.size,acct:v.acct,open:v.open,close:v.close,entry:nn(v.entry),exit:nn(v.exit),stop:nn(v.stop),target:nn(v.target),fees:nn(v.fees)||0,pnl:nn(v.pnl),strat:v.strat,plan:v.plan,mfe:nn(v.mfe),mae:nn(v.mae),notes:v.notes,pos:EMO.pos.filter(e=>v['e_'+e]),neg:EMO.neg.filter(e=>v['e_'+e])};
   if(v.id){put('trades',t,true);if(v.copy)rowsAll().filter(x=>x.t.group==t.group&&x.t.id!=t.id).forEach(x=>put('trades',{...t,id:x.t.id,acct:x.t.acct,star:x.t.star},true))}
-  else{const files=[...($('#tf')?.files||[])],was=isDemo()&&startReal();if(was)t.acct='';for(const x of files)try{t.shots.push(await saveImage(x))}catch(e){toast(e.message||'A screenshot could not be saved.')}saveTrades([t],v.copy&&!was,was)}
+  else{const files=[...($('#tf')?.files||[])],was=isDemo()&&startReal();if(was)t.acct='';for(const x of files)try{t.shots.push(await saveImage(x))}catch(e){toast(e.message||'A screenshot could not be saved.')}saveTrades([t],v.copy&&!was,was);const rv=col('reviews')[v.rev];if(rv)put('reviews',{...rv,trade:t.id},true)}
   close_();render()},
 plan:v=>{put('days',{...dayDoc(today()),...v},true);close_();render()},day:v=>{put('days',{...dayDoc(v.id),...v},true);close_();render()},
 checks:v=>{setCfg({check:v.list.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,20)});close_()},guard:v=>{setCfg({guard:v});close_()},
@@ -88,7 +88,7 @@ async function loadFile(f){const buf=await f.arrayBuffer(),zip=new Uint8Array(bu
   const R=mt5Read(rows||parseCSV(txt));if(R?.pos.length){const a=isDemo()?null:all('accounts').find(x=>R.login&&x.login==R.login);S.imp={mt:R,o:{acct:a?.id||'+new',shift:cfg().mtShift||0}};$('#wb').innerHTML=walletBody();return}
   if(rows){if(R)return toast('This report has no closed trades. Pick a longer period in MetaTrader and save it again.');txt=rows.map(r=>r.map(c=>'"'+c.replace(/"/g,'""')+'"').join(',')).join('\n')}loadCSV(txt)}
 function loadCSV(txt){const r=parseCSV(txt||'');if(r.length<2)return toast('No rows found. Choose a CSV with a header row.');const hi=findHeader(r),h=headers(r[hi]),map=guessMap(h);const dmy=r.slice(hi+1).some(x=>/^(1[3-9]|2\d|3[01])[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(x[map.open>-1?map.open:map.buyT]||''));S.imp={rows:r,hi,h,map,o:{acct:isDemo()?'':lastAcct(),dmy,netCol:/net/i.test(h[map.pnl]||'')}};$('#wb').innerHTML=walletBody()}
-const C={
+const C={...revC,
 range:e=>{V.range=e.value;render()},q:e=>{V.q=e.value;V.show=40;render()},cq:e=>{V.cq=e.value;render()},ja:e=>{V.ja=e.value;render()},jres:e=>{V.jres=e.value;render()},aa:e=>{V.aa=e.value;render()},once:e=>setCfg({copiesOnce:e.checked}),
 check:(e,d)=>{const x=dayDoc(today());put('days',{...x,checks:{...x.checks,[d]:e.checked}})},tstrat:(e,d)=>put('trades',{...trade(d),strat:e.value,rules:{}}),rule:(e,d)=>{const[id,i]=d.split('|'),t=trade(id);put('trades',{...t,rules:{...t.rules,[i]:e.checked}})},
 accent:e=>{setCfg({accent:e.value},true);applyTheme()},radius:e=>{setCfg({radius:+e.value},true);applyTheme()},
@@ -126,7 +126,7 @@ const flushTyped=()=>Object.keys(typed).forEach(k=>{clearTimeout(typed[k].t);con
 addEventListener('pagehide',flushTyped);document.addEventListener('visibilitychange',()=>document.hidden&&flushTyped());document.addEventListener('focusout',e=>(e.target.dataset?.auto||e.target.dataset?.card)&&flushTyped());
 document.addEventListener('change',async e=>{const t=e.target,c=t.dataset.c;if(!c||t.type=='search'||t.type=='range')return;if(t.type=='file'&&!t.files.length)return;try{await C[c](t,t.dataset.d)}catch(x){console.error(x);toast(x.message||'That file could not be read.')}});
 document.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey&&e.target.id=='msg'){e.preventDefault();e.target.form.requestSubmit()}if(e.target.closest('input,textarea,select,dialog')||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key=='n')open_('trade');else if(e.key=='l')open_('quick');else if(e.key=='/'&&$('#q')){e.preventDefault();$('#q').focus()}});
-addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer?.files[0];if(!f)return;if(/\.(csv|tsv|txt|html?|xlsx)$/i.test(f.name)){V.wt='csv';S.imp=null;open_('wallet');loadFile(f).catch(x=>toast(x.message))}else if(/^image\//.test(f.type)&&route.p=='journal'&&route.id)C.shot({files:e.dataTransfer.files},route.id).catch(x=>toast(x.message))});
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer?.files[0];if(!f)return;if(/\.(csv|tsv|txt|html?|xlsx)$/i.test(f.name)){V.wt='csv';S.imp=null;open_('wallet');loadFile(f).catch(x=>toast(x.message))}else if(route.p=='review'){if(S.aiImg&&!REV.busy)revAdd(e.dataTransfer.files)}else if(/^image\//.test(f.type)&&route.p=='journal'&&route.id)C.shot({files:e.dataTransfer.files},route.id).catch(x=>toast(x.message))});
 /* Drawing on the price chart, and moving board cards */
 let dr=null;
 document.addEventListener('pointerdown',e=>{const c=e.target.closest('.price .ch, .ch.price');if(c&&V.tool&&candles.sc){const r=c.getBoundingClientRect(),s=candles.sc;dr={c,s,r,a:[s.ix(e.clientX-r.left),s.iy(e.clientY-r.top)],x:e.clientX-r.left,y:e.clientY-r.top};c.setPointerCapture?.(e.pointerId);e.preventDefault();return}
