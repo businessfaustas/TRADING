@@ -1,4 +1,4 @@
-const t = require('node:test'), a = require('node:assert/strict'), { parseEther: E, Wallet } = require('ethers'), world = require('./world'), { Chain } = require('../src/chain'), { Engine } = require('../src/engine'), { Autopilot, gecko } = require('../src/auto');
+const t = require('node:test'), a = require('node:assert/strict'), { parseEther: E, Wallet } = require('ethers'), world = require('./world'), { Chain } = require('../src/chain'), { Engine } = require('../src/engine'), { Autopilot, gecko, judge } = require('../src/auto');
 const CFG = { mode: 'practice', maxTrade: '0.1', dailyLimit: '5', maxLoss: .15, maxImpact: .1, minLiq: '3', gasReserve: '0.01', maxGas: '0.05', paperStart: '10' };
 let w, chain; t.before(async () => { w = await world(); chain = new Chain(w.net, w.p); }); t.after(() => w.close());
 const mk = (cfg = {}) => { const said = []; let time = Date.now(); const e = new Engine({ chain, cfg: { ...CFG, ...cfg }, state: {}, save() {}, say: async x => said.push(x), signer: cfg.mode == 'live' ? new Wallet(w.bot.privateKey) : null, poll: 20, wait: 3000, now: () => time }); e.list = []; e.auto = new Autopilot(e, async () => e.list); e.said = said; e.pass = async min => { time += min * 6e4; chain.pools.clear(); await e.tick(); }; return e; };
@@ -13,7 +13,7 @@ t('buys only rising tokens that pass the checks, then takes profit and cuts loss
   await passes(e, 12); const held = () => e.auto.held().map(([k]) => k.toLowerCase());
   a.deepEqual(held(), [good.addr.toLowerCase()]); a.equal(e.said.filter(s => /^Autopilot: Bought/.test(s)).length, 1); a.equal(e.s.pos[good.addr].cost, String(E('0.1')));
   await up(good, '40'); await e.pass(1); a.match(e.said.at(-1), /take profit: Sold.*Profit/); a.equal(e.auto.a.won, 1); await up(good, '20'); await passes(e, 10); a.equal(e.auto.held().length, 0, 'not bought again straight away');
-  const bad = await fresh(e, 'BAD'); await passes(e, 3); await up(bad, '5'); await passes(e, 8); a.equal(e.auto.held().length, 1); await bad.do('transfer', [w.other.address, E('70000')]); await w.swap(w.other, bad, false, E('60000')); await e.pass(1); a.equal(e.auto.held().length, 1, 'one reading is not enough'); await e.pass(1); a.match(e.said.at(-1), /stop loss: Sold.*Loss/); });
+  const bad = await fresh(e, 'BAD'); await passes(e, 3); await up(bad, '5'); await passes(e, 8); a.equal(e.auto.held().length, 1); await bad.do('transfer', [w.other.address, E('70000')]); await w.swap(w.other, bad, false, E('10000')); await e.pass(1); a.equal(e.auto.held().length, 1, 'one reading is not enough'); await e.pass(1); a.match(e.said.at(-1), /stop loss: Sold.*Loss/); });
 t('sells after the time limit, and switching off stops buying but not selling', async () => {
   const e = mk(); e.auto.start(E('0.5')); const x = await fresh(e, 'SLOW'); await passes(e, 3); await up(x, '5'); await passes(e, 8); a.equal(e.auto.held().length, 1);
   e.auto.off(); const y = await fresh(e, 'LATE'); await e.pass(241); a.match(e.said.at(-1), /time limit: Sold/); await up(y, '5'); await passes(e, 10); a.equal(e.auto.held().length, 0); });
@@ -28,4 +28,13 @@ t('real money needs the switch on the PC, and then trades on the chain', async (
 t('the trending list keeps only tokens this bot can trade', async () => {
   const W = '0x4200000000000000000000000000000000000006', T = '0x' + '11'.repeat(20), U = '0x' + '22'.repeat(20), row = (dex, b, q) => ({ relationships: { dex: { data: { id: dex } }, base_token: { data: { id: 'base_' + b } }, quote_token: { data: { id: 'base_' + q } } } }), real = global.fetch;
   global.fetch = async () => ({ ok: true, json: async () => ({ data: [row('uniswap-v2-base', T, W), row('uniswap-v3-base', W, U), row('aero-slipstream-base', U, W), row('uniswap-v3-base', T, U), row('uniswap-v2-base', 'junk', W)] }) });
-  try { a.deepEqual((await gecko({ gecko: 'base', weth: W, geckoDex: ['uniswap-v2-base', 'uniswap-v3-base'] })()).map(x => x.toLowerCase()), [T, U]); } finally { global.fetch = real; } a.equal(gecko({ weth: W }), null); });
+  try { a.deepEqual((await gecko({ gecko: 'base', weth: W, geckoDex: ['uniswap-v2-base', 'uniswap-v3-base'] })()).map(x => x.token.toLowerCase()), [T, U]); } finally { global.fetch = real; } a.equal(gecko({ weth: W }), null); });
+const GOOD = { m5: 1, h1: 5, h6: 8, buyers: 60, sellers: 40, vol: 40000, liq: 200000, days: 30 };
+t('ranking skips weak tokens and prefers stronger ones', () => {
+  a.ok(judge(GOOD) > 0); a.ok(judge({ ...GOOD, buyers: 90 }) > judge(GOOD));
+  for (const bad of [{ liq: 5000 }, { vol: 100 }, { buyers: 5 }, { days: .2 }, { h1: -3 }, { h1: 80 }, { h6: -30 }, { m5: -9 }, { h1: NaN }]) a.equal(judge({ ...GOOD, ...bad }), null, JSON.stringify(bad)); });
+t('sells early when the pool drains or sellers take over', async () => {
+  const e = mk(); e.auto.start(E('0.5')); const x = await fresh(e, 'DRAIN'), y = await fresh(e, 'FADE'), at = e.list.map(token => ({ token, stats: GOOD })); e.list = [...at];
+  await passes(e, 3); await up(x, '5'); await up(y, '5'); await passes(e, 10); a.equal(e.auto.held().length, 2); a.match(e.said.join(), /Picked for: up 5\.0% in an hour/);
+  await x.do('transfer', [w.other.address, E('200000')]); await w.swap(w.other, x, false, E('180000')); await e.pass(1); a.ok(e.said.some(s => /money is leaving the pool: Sold/.test(s)));
+  await w.swap(w.other, y, true, E('3')); e.list = [{ token: at[1].token, stats: { ...GOOD, buyers: 10, sellers: 40, m5: -3 } }]; await passes(e, 3); a.match(e.said.at(-1), /buyers are leaving, taking the profit: Sold/); });

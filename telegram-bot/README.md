@@ -21,9 +21,9 @@ Copy trades, launch buys, dip buys, stop losses and take profits run without ask
 
 ## Autopilot
 
-Send `/auto 0.05` to give it a budget of 0.05 ETH. It reads GeckoTerminal's lists of trending and busy tokens, and keeps those with a Uniswap v2 or v3 pool against ETH holding at least 5 ETH. It buys one when it passes the safety checks and its price rose 3% or more over about 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
+Send `/auto 0.05` to give it a budget of 0.05 ETH. It reads GeckoTerminal's lists of trending and busy tokens, and keeps those with a Uniswap v2 or v3 pool against ETH holding at least 5 ETH. It skips pools under $30,000, under a day old, with little trading, more sellers than buyers, or a price that already spiked, and ranks the rest. It buys one when it passes the safety checks and its price rose 3% or more over about 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
 
-It sells at +15%, at -8%, on a 5% fall after being 8% up, or after 4 hours. It stops by itself after losing half the budget. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
+It sells at +15%, at -8%, on a 5% fall after being 8% up, or after 4 hours. It also sells early if a quarter of the money leaves the pool, or if sellers take over. It stops by itself after losing half the budget. None of this makes a token safe. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
 
 It does not snipe brand-new launches: on Base those mostly start on Uniswap v4 and other exchanges this bot cannot trade on.
 
