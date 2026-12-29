@@ -6,7 +6,7 @@ A Telegram bot that buys and sells tokens on Base or Ethereum through Uniswap. I
 
 1. Install **Node.js LTS** from https://nodejs.org.
 2. In Telegram, open **@BotFather**, send `/newbot`, follow the steps and copy the token it gives you.
-3. Double-click **start.bat**. The first time, it asks a few questions. Press Enter to accept each suggestion and paste the token when asked. Typed secrets are not shown.
+3. Double-click **start.bat**. The first time, it asks a few questions. Press Enter to accept each suggestion. When it asks for the token, copy it in Telegram and just press Enter: it is read from your clipboard.
 4. The window shows a line such as `/start 1A2B3C4D5E`. Send that to your bot. From then on it answers only you.
 
 Keep the window open and stop the PC from sleeping. **Stop losses and other orders only work while the bot is running.**
