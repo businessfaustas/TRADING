@@ -1,5 +1,5 @@
 // Decides and carries out trades, in practice or for real. All limits live here, so every kind of order obeys them.
-const { parseEther, formatEther, formatUnits, keccak256, zeroPadValue, getAddress } = require('ethers');
+const { parseEther, formatEther, formatUnits, keccak256, getAddress } = require('ethers');
 const { T, same } = require('./chain');
 const DAY = 864e5, B = BigInt, sleep = ms => new Promise(r => setTimeout(r, ms));
 class Refused extends Error {} // a plain-language reason that is safe to show
@@ -114,8 +114,9 @@ class Engine {
     try {
       if (this.s.pending) { const r = await this.lock(() => this.settle()); if (r) await this.say(r.text, r); if (this.s.pending) return; }
       const by = o => SELL.includes(o.kind) ? 0 : 1; for (const o of this.s.orders.slice().sort((a, b) => by(a) - by(b))) { if (o.paused || !this.s.orders.includes(o)) continue; await this.order(o); if (this.s.pending) return; }
-      await this.copy(); if (this.auto) { if (this.s.pending) return; await this.auto.tick(); } if (this.down > 4) await this.say('Connection is back. Orders are being watched again.'); this.down = 0;
-    } catch (e) { if (++this.down == 5) await this.say('I cannot reach the blockchain. Stop losses and other orders are NOT being watched until this is fixed. I keep trying.'); this.err = e.message; } finally { this.busy = false; }
+      try { await this.copy(); this.copyDown = 0; } catch (e) { console.log('Copy trading:', e.shortMessage || e.message); if ((this.copyDown = (this.copyDown || 0) + 1) == 8) await this.say('I cannot read the wallets you copy right now. I keep trying. Stop losses still work.'); }
+      if (this.auto) { if (this.s.pending) return; await this.auto.tick(); } if (this.down > 4) await this.say('Connection is back. Orders are being watched again.'); this.down = 0;
+    } catch (e) { console.log('Connection:', e.shortMessage || e.message); if (++this.down == 5) await this.say('I cannot reach the blockchain. Stop losses and other orders are NOT being watched until this is fixed. I keep trying.'); this.err = e.message; } finally { this.busy = false; }
   }
 
   async order(o) {
@@ -138,11 +139,14 @@ class Engine {
   }
 
   async copy() {
-    const L = this.s.leaders; if (!L.length) { this.at = null; return; } const p = this.chain.p, head = await p.getBlockNumber(); this.at ??= head; if (head <= this.at) return;
-    let from = this.at + 1; if (head - from > 300) { from = head; await this.say('I was offline for a while, so I skipped older trades from the wallets you copy. Check your copied positions.'); } const to = Math.min(head, from + 99), who = L.map(x => zeroPadValue(x.addr, 32));
-    const [a, b] = await Promise.all([p.getLogs({ fromBlock: from, toBlock: to, topics: [T.transfer, null, who] }), p.getLogs({ fromBlock: from, toBlock: to, topics: [T.transfer, who] })]);
+    const L = this.s.leaders; if (!L.length) { this.at = null; this.n = {}; return; } const p = this.chain.p, head = await p.getBlockNumber(); this.at ??= head; this.n ??= {};
+    for (const l of L) this.n[l.addr] ??= await p.getTransactionCount(l.addr, this.at); if (head <= this.at) return;
+    let from = this.at + 1; if (head - from > 300) { from = head; await this.say('I was offline for a while, so I skipped older trades from the wallets you copy. Check your copied positions.'); } const to = Math.min(head, from + 29);
+    // A wallet's transaction count only moves when it sends something, so blocks are read only then.
+    const count = await Promise.all(L.map(x => p.getTransactionCount(x.addr, to))), active = L.filter((x, i) => count[i] > this.n[x.addr]).map(x => x.addr.toLowerCase()), hashes = [];
+    if (active.length) for (let n = from; n <= to; n++) { const block = await p.send('eth_getBlockByNumber', ['0x' + n.toString(16), true]); if (!block) throw Error('Block not ready.'); for (const t of block.transactions) if (active.includes(t.from.toLowerCase())) hashes.push(t.hash); }
     // Read everything first: if the connection drops here, the same blocks are read again.
-    const txs = await Promise.all([...new Set([...a, ...b].sort((x, y) => x.blockNumber - y.blockNumber || x.index - y.index).map(x => x.transactionHash))].map(h => Promise.all([p.getTransaction(h), p.getTransactionReceipt(h)]))); this.at = to;
+    const txs = await Promise.all(hashes.map(h => Promise.all([p.getTransaction(h), p.getTransactionReceipt(h)]))); this.at = to; L.forEach((x, i) => this.n[x.addr] = count[i]);
     for (const [tx, rc] of txs) {
       const l = tx && rc?.status && L.find(x => same(x.addr, tx.from)); if (!l) continue; // only what the wallet itself sent, so faked transfers are ignored
       const w = this.chain.net.weth, paid = tx.value + (d => d < 0n ? -d : 0n)(this.chain.moved(rc, w, l.addr));

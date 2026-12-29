@@ -1,4 +1,4 @@
-const { JsonRpcProvider, Wallet } = require('ethers'), nets = require('./networks'), { read, write } = require('./store'), { Chain } = require('./chain'), { Engine } = require('./engine'), { Telegram } = require('./telegram'), { Bot } = require('./bot'), { Autopilot } = require('./auto'), keepRunning = require('./console');
+const { JsonRpcProvider, Wallet } = require('ethers'), nets = require('./networks'), { read, write } = require('./store'), { Chain } = require('./chain'), { Engine } = require('./engine'), { Telegram } = require('./telegram'), { Bot } = require('./bot'), { Autopilot, gecko } = require('./auto'), keepRunning = require('./console');
 (async () => {
   const cfg = read('config.json', null); if (!cfg) throw Error('Run setup first.'); const net = { ...nets[cfg.network], ...(cfg.netOverride || {}) };
   await new Promise((r, j) => require('net').createServer().on('error', () => j(Error('The bot is already running on this PC.'))).listen(cfg.port ?? 47813, '127.0.0.1', r)); // one copy at a time
@@ -7,7 +7,7 @@ const { JsonRpcProvider, Wallet } = require('ethers'), nets = require('./network
   console.log(`Checking ${net.name}...`); await chain.verify();
   const f = `state-${cfg.mode}-${cfg.network}.json`, state = read(f, {}), tg = new Telegram(cfg.token, process.env.TG_BASE); let bot;
   const eng = new Engine({ chain, cfg, state, signer, sender: net.send ? provider(net.send) : null, save: () => write(f, state), say: (t, r) => bot.say(t, r) });
-  eng.auto = new Autopilot(eng);
+  eng.auto = new Autopilot(eng, gecko(net));
   bot = new Bot({ tg, eng, owner: cfg.owner, setOwner: id => { cfg.owner = id; write('config.json', cfg); } }); const me = await tg.call('getMe');
   await tg.call('setMyCommands', { commands: [['start', 'Main menu'], ['auto', 'Autopilot'], ['positions', 'What you hold'], ['orders', 'Waiting orders'], ['launch', 'Buy a new token when it opens'], ['copy', 'Copy a wallet'], ['wallet', 'Balance and limits'], ['history', 'Recent trades'], ['settings', 'Slippage'], ['stop', 'Stop buying'], ['resume', 'Allow buying'], ['help', 'Help']].map(([command, description]) => ({ command, description })) }).catch(() => {});
   keepRunning();

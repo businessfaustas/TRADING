@@ -1,12 +1,25 @@
-// Autopilot: watches for new Uniswap pools, buys the ones that pass the checks and are rising, and sells by fixed rules.
+// Autopilot: watches the tokens trending on GeckoTerminal, buys the ones that pass the checks and are rising, and sells by fixed rules.
 // It can never have more at risk than the budget, and every purchase still goes through the engine's limits.
-const { parseEther, formatEther, getAddress, zeroPadValue, id } = require('ethers');
+const { parseEther, getAddress } = require('ethers');
 const { Refused, eth, pct } = require('./engine');
-const B = BigInt, V2 = id('PairCreated(address,address,address,uint256)'), V3 = id('PoolCreated(address,address,uint24,int24,address)');
-const RULES = { watchMin: 10, forgetMin: 60, rise: .1, minLiq: '5', tp: .5, sl: .25, trail: .2, holdMin: 60, maxOpen: 5, lookback: 900 };
+const B = BigInt;
+const RULES = { watchMin: 10, rise: .03, minLiq: '5', tp: .15, sl: .08, arm: .08, trail: .05, holdMin: 240, maxOpen: 5 };
+
+// GeckoTerminal's free lists. Only tokens with a Uniswap v2 or v3 pool against ETH can be traded here. One list is read a minute.
+function gecko(net, base = process.env.GECKO_BASE || 'https://api.geckoterminal.com') {
+  if (!net.gecko) return null; const n = `${base}/api/v2/networks/${net.gecko}`, w = net.weth.toLowerCase(), skip = [w, (net.usdc || '').toLowerCase()]; let i = 0;
+  const lists = [`${n}/trending_pools?page=1`, `${n}/dexes/${net.geckoDex[0]}/pools?sort=h24_tx_count_desc`, `${n}/trending_pools?page=2`, `${n}/dexes/${net.geckoDex[1]}/pools?sort=h24_tx_count_desc`];
+  return async () => {
+    const r = await fetch(lists[i++ % lists.length], { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error('GeckoTerminal ' + r.status);
+    return (await r.json()).data.flatMap(x => {
+      if (!net.geckoDex.includes(x.relationships?.dex?.data?.id)) return []; const [a, b] = ['base_token', 'quote_token'].map(k => String(x.relationships[k]?.data?.id || '').split('_').pop().toLowerCase());
+      const t = a == w ? b : b == w ? a : ''; return /^0x[0-9a-f]{40}$/.test(t) && !skip.includes(t) ? [getAddress(t)] : [];
+    });
+  };
+}
 
 class Autopilot {
-  constructor(eng) { this.e = eng; this.r = { ...RULES, ...(eng.cfg.auto || {}) }; const a = eng.s.auto ??= {}; const d = { on: false, budget: '0', pnl: '0', watch: {}, seen: {}, at: null, looked: 0, bought: 0, sold: 0, won: 0 }; for (const k in d) a[k] ??= d[k]; }
+  constructor(eng, feed) { this.e = eng; this.feed = feed; this.fails = 0; this.r = { ...RULES, ...(eng.cfg.auto || {}) }; const a = eng.s.auto ??= {}; const d = { on: false, budget: '0', pnl: '0', watch: {}, cool: {}, fetched: 0, looked: 0, bought: 0, sold: 0, won: 0 }; for (const k in d) a[k] ??= d[k]; }
   get a() { return this.e.s.auto; }
   held() { return Object.entries(this.e.s.pos).filter(([, p]) => p.auto); }
   size() { const s = B(this.a.budget) / B(this.r.maxOpen); return s < this.e.maxTrade ? s : this.e.maxTrade; }
@@ -14,9 +27,10 @@ class Autopilot {
   free() { const lost = B(this.a.pnl) < 0n ? B(this.a.pnl) : 0n, out = this.held().reduce((s, [, p]) => s + B(p.cost), 0n); return B(this.a.budget) + lost - out; }
 
   start(budget) {
+    if (!this.feed) throw new Refused('There is no list of trending tokens for this network, so autopilot is not available here.');
     if (this.e.live && !this.e.cfg.autoLive) throw new Refused('Autopilot with real money is switched off. You can allow it on your PC with setup.bat.');
     if (budget < parseEther('0.005')) throw new Refused('Give it at least 0.005 ETH.');
-    Object.assign(this.a, { on: true, budget: String(budget), pnl: '0', watch: {}, seen: {}, at: null, looked: 0, bought: 0, sold: 0, won: 0, told: '' }); this.e.save();
+    Object.assign(this.a, { on: true, budget: String(budget), pnl: '0', watch: {}, cool: {}, fetched: 0, looked: 0, bought: 0, sold: 0, won: 0, told: '' }); this.e.save();
   }
   off(why) { this.a.on = false; this.a.watch = {}; this.e.save(); return why; }
 
@@ -35,7 +49,7 @@ class Autopilot {
       let why = null, sure = false;
       if (now >= 1 + this.r.tp) { why = 'take profit'; sure = true; }
       else if (now <= 1 - this.r.sl) why = 'stop loss';
-      else if (p.hi >= 1.25 && now <= p.hi * (1 - this.r.trail)) why = 'trailing stop';
+      else if (p.hi >= 1 + this.r.arm && now <= p.hi * (1 - this.r.trail)) why = 'trailing stop';
       else if (age >= this.r.holdMin) { why = 'time limit'; sure = true; }
       if (!why) { p.low = 0; continue; } if (!sure && (p.low = (p.low || 0) + 1) < 2) continue;
       try { const r = await this.e.sell(token, 1, { why: 'Autopilot' }); await this.e.say(`Autopilot, ${why}: ${r.text}`, r); }
@@ -43,46 +57,43 @@ class Autopilot {
     }
   }
 
-  // New pools against ETH since the last look.
   async discover() {
-    const n = this.e.chain.net, p = this.e.chain.p, head = await p.getBlockNumber(); let from = this.a.at == null ? head - this.r.lookback : this.a.at + 1; if (head - from > this.r.lookback) from = head - this.r.lookback; from = Math.max(0, from); if (from > head) return;
-    const to = Math.min(head, from + 299), w = zeroPadValue(n.weth, 32);
-    const logs = (await Promise.all([[null, w], [w]].map(t => p.getLogs({ address: [n.v2f, n.v3f], fromBlock: from, toBlock: to, topics: [[V2, V3], ...t] })))).flat();
-    this.a.at = to; const age = (head - to) * 2000; // about two seconds a block
-    for (const l of logs) {
-      const [x, y] = [l.topics[1], l.topics[2]].map(t => getAddress('0x' + t.slice(26))), token = x.toLowerCase() == n.weth.toLowerCase() ? y : x;
-      if (this.a.seen[token] || this.e.s.pos[token]) continue; this.a.seen[token] = 1; this.a.watch[token] = { t: this.e.now() - age, next: 0 }; this.a.looked++; this.e.chain.pools.delete(token);
+    const now = this.e.now(); if (now - this.a.fetched < 60000) return; this.a.fetched = now; let list;
+    try { list = await this.feed(); this.fails = 0; } catch (e) { console.log('Trending list:', e.message); if (++this.fails == 8) await this.e.say('Autopilot cannot get the list of trending tokens. It keeps trying. Selling is not affected.'); return; }
+    for (const t of list) {
+      if (this.e.s.pos[t] || this.a.cool[t] > now) continue; if (!this.a.watch[t]) { this.a.watch[t] = { next: 0 }; this.a.looked++; } this.a.watch[t].t = now;
     }
-    const W = Object.keys(this.a.watch).sort((a, b) => this.a.watch[b].t - this.a.watch[a].t); for (const k of W.slice(60)) delete this.a.watch[k]; const S = Object.keys(this.a.seen); for (const k of S.slice(0, Math.max(0, S.length - 3000))) delete this.a.seen[k];
+    for (const [k, w] of Object.entries(this.a.watch)) if (now - w.t > 36e5) delete this.a.watch[k]; for (const [k, t] of Object.entries(this.a.cool)) if (t < now) delete this.a.cool[k];
+    const W = Object.keys(this.a.watch).sort((a, b) => this.a.watch[b].t - this.a.watch[a].t); for (const k of W.slice(60)) delete this.a.watch[k];
   }
 
   async consider() {
-    const now = this.e.now(), size = this.size(); let looked = 0;
+    const now = this.e.now(), size = this.size(), window = this.r.watchMin * 6e4; let looked = 0;
     for (const [token, w] of Object.entries(this.a.watch).sort((a, b) => a[1].next - b[1].next)) {
-      if (now - w.t > this.r.forgetMin * 6e4) { delete this.a.watch[token]; continue; }
-      if (w.next > now || looked >= 4) continue; looked++; w.next = now + 45000;
-      const q = await this.e.chain.quote(token, true, size); if (!q) continue;
+      if (w.next > now || looked >= 2) continue; looked++; w.next = now + 60000; // few at a time, the free connection is limited
+      const q = await this.e.chain.quote(token, true, size); if (!q) { this.cool(token, 6); continue; }
       const liq = await this.e.chain.balance(this.e.chain.net.weth, q.route.pool);
-      if (liq < parseEther(this.r.minLiq)) { w.first = null; continue; }
-      if (!w.first) { w.first = String(q.out); w.liq = String(liq); w.since = now; continue; } // first sighting of a price
-      if (now - w.since < this.r.watchMin * 6e4) continue;
+      if (liq < parseEther(this.r.minLiq)) { this.cool(token, 1); continue; }
+      if (!w.first || now - w.since > 2 * window) { w.first = String(q.out); w.liq = String(liq); w.since = now; continue; } // the price to measure from
+      if (now - w.since < window) continue;
       const rise = Number(w.first) / Number(q.out) - 1; // fewer tokens for the same ETH means the price went up
-      if (rise < this.r.rise || liq < B(w.liq) * 9n / 10n) continue;
+      if (rise < this.r.rise || liq < B(w.liq) * 9n / 10n) { w.first = String(q.out); w.liq = String(liq); w.since = now; continue; }
       const cash = await this.e.cash(), reserve = this.e.live ? parseEther(this.e.cfg.gasReserve) : 0n;
       const short = this.e.s.stopped ? 'buying is stopped (/resume)' : this.e.left() < size ? 'your 24-hour limit is used up' : cash < size + reserve ? 'the wallet balance is too low' : '';
       if (short) { if (this.a.told != short) { this.a.told = short; await this.e.say(`Autopilot is not buying: ${short}.`); } continue; }
       if (this.held().length >= this.r.maxOpen || this.free() < size) continue;
-      delete this.a.watch[token];
+      this.cool(token, 6); // one try, then leave it alone for a while
       try { const r = await this.e.buy(token, size, { why: 'Autopilot', auto: true }); if (!r.failed) this.a.bought++; this.a.told = ''; await this.e.say(`Autopilot: ${r.text} It rose ${pct(rise).slice(1)} while I watched.\n${token}`, r); }
-      catch (e) { if (!(e instanceof Refused)) throw e; } // failed a safety check: leave it
+      catch (e) { if (!(e instanceof Refused)) throw e; console.log(`Autopilot skipped ${token}: ${e.message}`); } // failed a safety check: leave it
       if (this.e.s.pending) return;
     }
     this.e.save();
   }
+  cool(token, hours) { delete this.a.watch[token]; this.a.cool[token] = this.e.now() + hours * 36e5; }
 
   report() {
     const a = this.a, pnl = B(a.pnl), h = this.held();
-    return `Autopilot is ${a.on ? 'ON' : 'off'}\nBudget ${eth(a.budget)}, ${eth(this.size())} a trade\nNew tokens seen ${a.looked}, watching ${Object.keys(a.watch).length}\nBought ${a.bought}, sold ${a.sold} (${a.won} in profit), open ${h.length}\nClosed result ${pnl < 0n ? '-' : '+'}${eth(pnl < 0n ? -pnl : pnl)}`;
+    return `Autopilot is ${a.on ? 'ON' : 'off'}\nBudget ${eth(a.budget)}, ${eth(this.size())} a trade\nTrending tokens checked ${a.looked}, watching ${Object.keys(a.watch).length}\nBought ${a.bought}, sold ${a.sold} (${a.won} in profit), open ${h.length}\nClosed result ${pnl < 0n ? '-' : '+'}${eth(pnl < 0n ? -pnl : pnl)}`;
   }
 }
-module.exports = { Autopilot, RULES };
+module.exports = { Autopilot, RULES, gecko };

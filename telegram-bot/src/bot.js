@@ -7,7 +7,7 @@ const HELP = `<b>What I can do</b>
 Send a token's contract address to check it and buy.
 /positions: what you hold, sell, stop loss, take profit
 /orders: waiting orders
-/auto AMOUNT: let me find and trade new tokens with that budget
+/auto AMOUNT: let me find and trade trending tokens with that budget
 /launch ADDRESS AMOUNT: buy as soon as a new token's pool opens
 /copy: follow another wallet's trades
 /wallet: balance and limits
@@ -98,9 +98,9 @@ class Bot {
     const e = this.eng, A = e.auto, r = A.r;
     if (/^off$/i.test(v || '')) { A.off(); return this.send('Autopilot is off. It will not buy. It still sells what it holds by its rules.'); }
     if (/^sell$/i.test(v || '')) { if (!A.held().length) return this.send('Autopilot holds nothing.'); return this.confirm('Switch autopilot off and sell everything it holds?', 'Sell all', async () => { A.off(); const out = []; for (const [t, p] of A.held()) { try { out.push((await e.sell(t, 1, { why: 'You' })).text); } catch (x) { if (!(x instanceof Refused)) throw x; out.push(`${p.sym}: ${x.message}`); } } return { text: out.join('\n') }; }); }
-    if (!v) return this.send(`${this.tag}\n${h(A.report())}\n\nIt buys new tokens that pass the safety checks and rose ${r.rise * 100}% or more over ${r.watchMin} minutes. It sells at +${r.tp * 100}%, at -${r.sl * 100}%, on a ${r.trail * 100}% fall from a good high, or after ${r.holdMin} minutes.`, [A.a.on ? [b('Turn off', 'aoff')] : [b('Start', 'aon')], ...(A.held().length ? [[b('Sell all and stop', 'asell')]] : [])]);
+    if (!v) return this.send(`${this.tag}\n${h(A.report())}\n\nIt buys trending tokens that pass the safety checks and rose ${r.rise * 100}% or more over ${r.watchMin} minutes. It sells at +${r.tp * 100}%, at -${r.sl * 100}%, on a ${r.trail * 100}% fall from a good high, or after ${r.holdMin} minutes.`, [A.a.on ? [b('Turn off', 'aoff')] : [b('Start', 'aon')], ...(A.held().length ? [[b('Sell all and stop', 'asell')]] : [])]);
     const budget = this.wei(v), size = budget / BigInt(r.maxOpen) < e.maxTrade ? budget / BigInt(r.maxOpen) : e.maxTrade;
-    return this.confirm(`Start autopilot with a budget of <b>${eth(budget)}</b>?\n${eth(size)} a trade, up to ${r.maxOpen} at once. It buys and sells without asking, and stops if it loses half the budget.\nYour 24-hour limit of ${formatEther(e.daily)} ETH still applies.\n\n<b>Most new tokens go to zero.</b> Selling rules cannot help when the pool is emptied in one go.`, 'Start', () => { A.start(budget); return { text: 'Autopilot is on. It watches each new token for a while first, so the first trade can take 10 minutes or much longer. /auto shows what it is doing.' }; });
+    return this.confirm(`Start autopilot with a budget of <b>${eth(budget)}</b>?\n${eth(size)} a trade, up to ${r.maxOpen} at once. It buys and sells without asking, and stops if it loses half the budget.\nYour 24-hour limit of ${formatEther(e.daily)} ETH still applies.\n\n<b>Meme tokens can fall very fast.</b> Selling rules cannot help when a pool is emptied in one go.`, 'Start', () => { A.start(budget); return { text: 'Autopilot is on. It watches prices first, so the first trade can take 10 minutes or several hours. /auto shows what it is doing.' }; });
   }
   orders() { const O = this.eng.s.orders; return O.length ? this.send(`<b>Orders</b>\n\n${O.map(o => `${o.id}. ${code(o.sym)} ${this.line(o)}`).join('\n')}`, O.map(o => [b(`Remove ${o.id}`, 'x:' + o.id), ...(o.paused ? [b(`Retry ${o.id}`, 'r:' + o.id)] : [])])) : this.send('No orders are waiting.'); }
 

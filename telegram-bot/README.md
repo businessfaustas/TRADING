@@ -21,11 +21,13 @@ Copy trades, launch buys, dip buys, stop losses and take profits run without ask
 
 ## Autopilot
 
-Send `/auto 0.05` to give it a budget of 0.05 ETH. It watches for new Uniswap pools against ETH and buys a token when it passes the safety checks, its pool holds at least 5 ETH, and its price rose 10% or more over 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
+Send `/auto 0.05` to give it a budget of 0.05 ETH. It reads GeckoTerminal's lists of trending and busy tokens, and keeps those with a Uniswap v2 or v3 pool against ETH holding at least 5 ETH. It buys one when it passes the safety checks and its price rose 3% or more over about 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
 
-It sells at +50%, at -25%, on a 20% fall after a good rise, or after 60 minutes. It stops by itself after losing half the budget. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
+It sells at +15%, at -8%, on a 5% fall after being 8% up, or after 4 hours. It stops by itself after losing half the budget. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
 
-These rules are a starting point, not a proven strategy. Practice results are kinder than real ones: they ignore network fees, other bots and the delay before a trade lands. It cannot protect you when a pool is emptied in one transaction. With real money it stays off unless you allow it in setup. To change the rules, add an `"auto"` entry to `data/config.json`, for example `"auto": { "tp": 1, "sl": 0.2, "watchMin": 5 }`.
+It does not snipe brand-new launches: on Base those mostly start on Uniswap v4 and other exchanges this bot cannot trade on.
+
+These rules are a starting point, not a proven strategy. Practice results are kinder than real ones: they ignore network fees, other bots and the delay before a trade lands. It cannot protect you when a pool is emptied in one transaction. With real money it stays off unless you allow it in setup. To change the rules, add an `"auto"` entry to `data/config.json`, for example `"auto": { "tp": 0.3, "sl": 0.1, "watchMin": 5 }`.
 
 ## Change limits or go live
 
