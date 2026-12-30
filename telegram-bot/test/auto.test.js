@@ -38,3 +38,6 @@ t('sells early when the pool drains or sellers take over', async () => {
   await passes(e, 3); await up(x, '5'); await up(y, '5'); await passes(e, 10); a.equal(e.auto.held().length, 2); a.match(e.said.join(), /Picked for: up 5\.0% in an hour/);
   await x.do('transfer', [w.other.address, E('200000')]); await w.swap(w.other, x, false, E('180000')); await e.pass(1); a.ok(e.said.some(s => /money is leaving the pool: Sold/.test(s)));
   await w.swap(w.other, y, true, E('3')); e.list = [{ token: at[1].token, stats: { ...GOOD, buyers: 10, sellers: 40, m5: -3 } }]; await passes(e, 3); a.match(e.said.at(-1), /buyers are leaving, taking the profit: Sold/); });
+t('says what it is waiting for, and admits when it was not running', async () => {
+  const e = mk(); e.auto.start(E('0.5')); await fresh(e, 'IDLE'); await passes(e, 2); a.match(e.auto.report(), /Watching now[\s\S]*IDLE \+0\.0%/); a.ok(!e.said.some(s => /not working/.test(s)));
+  await e.pass(280); a.equal(e.said.filter(s => /I was not working for 280 minutes/.test(s)).length, 1); });

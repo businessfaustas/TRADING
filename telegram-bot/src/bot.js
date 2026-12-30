@@ -76,7 +76,7 @@ class Bot {
   async sell(a, f) { const e = this.eng, p = e.s.pos[a]; if (!p) throw new Refused('You do not hold that token.'); const q = BigInt(p.qty) * BigInt(Math.round(f * 1e6)) / 1000000n, v = await e.value(a, q, true); if (!v) throw new Refused('No pool will take this token right now, so it cannot be sold.'); return this.confirm(`Sell ${Math.round(f * 100)}% of ${code(p.sym)}?\nAbout <b>${eth(v.net)}</b>${await this.usd(v.net)}`, 'Sell', () => e.sell(a, f)); }
 
   async positions() {
-    const e = this.eng, P = Object.entries(e.s.pos); if (!P.length) return this.send('You hold nothing yet. Send a token address to start.'); let sum = 0n; const L = [], K = [];
+    const e = this.eng, P = Object.entries(e.s.pos); if (!P.length) return this.send(this.eng.auto?.a.on ? 'You hold nothing right now. Autopilot is on and finds tokens itself. /auto shows what it is watching.' : 'You hold nothing yet. Send a token address to start.'); let sum = 0n; const L = [], K = [];
     for (const [a, p] of P.slice(0, 30)) { const v = await e.value(a, BigInt(p.qty)), c = BigInt(p.cost); if (v) sum += v.net; L.push(`${code(p.sym)}  ${v ? `${eth(v.net)}  <b>${pct(c ? Number(v.net - c) / Number(c) : 0)}</b>` : '<b>cannot be sold now</b>'}`); K.push([b(p.sym, 'p:' + a)]); }
     return this.send(`${this.tag}\n<b>Positions</b>, worth ${eth(sum)}${await this.usd(sum)}\n\n${L.join('\n')}`, K);
   }
