@@ -37,6 +37,22 @@ class Engine {
   }); }
 
   sell(token, pct, o = {}) { return this.lock(async () => {
+    try { return await this.sellNow(token, pct, o); } catch (e) { if (this.live && e instanceof Refused && await this.blocks(getAddress(token))) throw new Refused(this.lockedOut(getAddress(token))); throw e; }
+  }); }
+
+  // Some tokens stop a buyer from moving them after the purchase. Moving one unit shows it: a refusal means nothing can sell it.
+  async blocks(token) {
+    if (!this.s.pos[token]) return false;
+    try { await this.chain.p.call({ from: this.me, to: token, data: '0xa9059cbb' + 'dead'.padStart(64, '0') + '1'.padStart(64, '0') }); return false; } catch (e) { return e.code == 'CALL_EXCEPTION'; }
+  }
+  // Writes the holding off, stops retrying it, and stops the autopilot so it cannot walk into another.
+  lockedOut(token) {
+    const p = this.s.pos[token], a = this.s.auto; let stopped = '';
+    if (!p.blocked) { p.blocked = true; this.s.orders = this.s.orders.filter(x => x.token != token); if (p.auto && a) { a.pnl = String(B(a.pnl) - B(p.cost)); if (a.on) { a.on = false; a.watch = {}; stopped = ' I have switched autopilot off.'; } } this.save(); }
+    return `${p.sym} is blocking your wallet from moving it. Nothing can sell it, so treat the money in it as lost. Do not pay anyone who offers to unlock it.${stopped}`;
+  }
+
+  async sellNow(token, pct, o) {
     token = getAddress(token); this.ready(); const p = this.s.pos[token]; if (!p) throw new Refused('You do not hold that token.');
     let qty = pct >= 1 ? B(p.qty) : B(p.qty) * B(Math.round(pct * 1e6)) / 1000000n;
     if (this.live) { const have = await this.chain.balance(token, this.me); if (have < qty) qty = have; } if (qty <= 0n) throw new Refused('There is nothing left to sell.');
@@ -46,7 +62,7 @@ class Engine {
     const to = this.chain.router(v.route), ok = await this.chain.allowance(token, this.me, to);
     if (ok < qty) { if (ok > 0n) await this.sendDone(this.chain.approveTx(token, to, 0n), { kind: 'approve', token, sym: p.sym }); await this.sendDone(this.chain.approveTx(token, to, qty), { kind: 'approve', token, sym: p.sym }); m.fresh = true; } // only ever this amount
     return this.send(this.chain.sellTx(token, v.route, qty, cut(v.net, this.s.slip), this.me, this.till()), m);
-  }); }
+  }
 
   withdraw(wei) { return this.lock(async () => {
     this.ready(); if (!this.live) throw new Refused('There is nothing to withdraw in practice mode.'); const to = this.cfg.withdrawTo; if (!to) throw new Refused('No withdrawal address is set. Add one on your PC with setup.');

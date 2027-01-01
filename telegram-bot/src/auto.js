@@ -6,7 +6,8 @@ const B = BigInt;
 const RULES = { watchMin: 5, rise: .01, minLiq: '5', tp: .06, sl: .05, arm: .03, trail: .02, holdMin: 120, maxOpen: 5 };
 
 // Scores what the list says about a token. null means: not now. A score ranks candidates, it does not make any of them safe.
-const PICK = { liq: 30000, vol: 1000, buyers: 8, days: 1 };
+// Only long-lived tokens with a lot of money in the pool. A trap that blocks its buyers rarely lasts that long.
+const PICK = { liq: 200000, vol: 1000, buyers: 8, days: 90 };
 function judge(s) {
   if (!(s.liq >= PICK.liq && s.vol >= PICK.vol && s.buyers >= PICK.buyers && s.days >= PICK.days)) return null; // too small or too new
   if (!(s.buyers > s.sellers && s.h1 > .5 && s.h1 < 25 && s.h6 > -10 && s.m5 > -2)) return null; // not rising, already spiked, or turning
@@ -33,7 +34,7 @@ function gecko(net, base = process.env.GECKO_BASE || 'https://api.geckoterminal.
 class Autopilot {
   constructor(eng, feed) { this.e = eng; this.feed = feed; this.fails = 0; this.seen = {}; this.r = { ...RULES, ...(eng.cfg.auto || {}) }; const a = eng.s.auto ??= {}; const d = { on: false, budget: '0', pnl: '0', watch: {}, cool: {}, fetched: 0, looked: 0, bought: 0, sold: 0, won: 0 }; for (const k in d) a[k] ??= d[k]; }
   get a() { return this.e.s.auto; }
-  held() { return Object.entries(this.e.s.pos).filter(([, p]) => p.auto); }
+  held() { return Object.entries(this.e.s.pos).filter(([, p]) => p.auto && !p.blocked); }
   size() { const s = B(this.a.budget) / B(this.r.maxOpen); return s < this.e.maxTrade ? s : this.e.maxTrade; }
   // Profits are not put back in. Losses shrink what may be used.
   free() { const lost = B(this.a.pnl) < 0n ? B(this.a.pnl) : 0n, out = this.held().reduce((s, [, p]) => s + B(p.cost), 0n); return B(this.a.budget) + lost - out; }

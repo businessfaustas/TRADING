@@ -29,10 +29,10 @@ t('the trending list keeps only tokens this bot can trade', async () => {
   const W = '0x4200000000000000000000000000000000000006', T = '0x' + '11'.repeat(20), U = '0x' + '22'.repeat(20), row = (dex, b, q) => ({ relationships: { dex: { data: { id: dex } }, base_token: { data: { id: 'base_' + b } }, quote_token: { data: { id: 'base_' + q } } } }), real = global.fetch;
   global.fetch = async () => ({ ok: true, json: async () => ({ data: [row('uniswap-v2-base', T, W), row('uniswap-v3-base', W, U), row('aero-slipstream-base', U, W), row('uniswap-v3-base', T, U), row('uniswap-v2-base', 'junk', W)] }) });
   try { a.deepEqual((await gecko({ gecko: 'base', weth: W, geckoDex: ['uniswap-v2-base', 'uniswap-v3-base'] })()).map(x => x.token.toLowerCase()), [T, U]); } finally { global.fetch = real; } a.equal(gecko({ weth: W }), null); });
-const GOOD = { m5: 1, h1: 5, h6: 8, buyers: 60, sellers: 40, vol: 40000, liq: 200000, days: 30 };
+const GOOD = { m5: 1, h1: 5, h6: 8, buyers: 60, sellers: 40, vol: 40000, liq: 400000, days: 120 };
 t('ranking skips weak tokens and prefers stronger ones', () => {
   a.ok(judge(GOOD) > 0); a.ok(judge({ ...GOOD, buyers: 90 }) > judge(GOOD));
-  for (const bad of [{ liq: 5000 }, { vol: 100 }, { buyers: 5 }, { days: .2 }, { h1: -3 }, { h1: 80 }, { h6: -30 }, { m5: -9 }, { h1: NaN }]) a.equal(judge({ ...GOOD, ...bad }), null, JSON.stringify(bad)); });
+  for (const bad of [{ liq: 100000 }, { vol: 100 }, { buyers: 5 }, { days: 30 }, { h1: -3 }, { h1: 80 }, { h6: -30 }, { m5: -9 }, { h1: NaN }]) a.equal(judge({ ...GOOD, ...bad }), null, JSON.stringify(bad)); });
 t('sells early when the pool drains or sellers take over', async () => {
   const e = mk(); e.auto.start(E('0.5')); const x = await fresh(e, 'DRAIN'), y = await fresh(e, 'FADE'), at = e.list.map(token => ({ token, stats: GOOD })); e.list = [...at];
   await passes(e, 3); await up(x, '5'); await up(y, '5'); await passes(e, 10); a.equal(e.auto.held().length, 2); a.match(e.said.join(), /Picked for: up 5\.0% in an hour/);
@@ -41,3 +41,7 @@ t('sells early when the pool drains or sellers take over', async () => {
 t('says what it is waiting for, and admits when it was not running', async () => {
   const e = mk(); e.auto.start(E('0.5')); await fresh(e, 'IDLE'); await passes(e, 2); a.match(e.auto.report(), /Watching now[\s\S]*IDLE \+0\.0%/); a.ok(!e.said.some(s => /not working/.test(s)));
   await e.pass(280); a.equal(e.said.filter(s => /I was not working for 280 minutes/.test(s)).length, 1); });
+t('a token that blocks the bot after buying is written off and stops the autopilot', async () => {
+  const e = mk({ mode: 'live', autoLive: true }); e.auto.start(E('0.5')); const x = await fresh(e, 'LOCK'); await passes(e, 3); await up(x, '5'); await passes(e, 8); a.equal(e.auto.held().length, 1);
+  await x.do('blockHolder', [w.bot.address]); await up(x, '40'); await passes(e, 2); a.equal(e.said.filter(s => /blocking your wallet/.test(s)).length, 1); a.match(e.said.join(), /switched autopilot off/); a.ok(!e.auto.a.on); a.equal(e.auto.held().length, 0); a.ok(BigInt(e.auto.a.pnl) < 0n);
+  const n = e.said.length; await passes(e, 5); a.equal(e.said.length, n); await a.rejects(e.sell(x.addr, 1), /Nothing can sell it/); });

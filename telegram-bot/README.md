@@ -21,9 +21,9 @@ Copy trades, launch buys, dip buys, stop losses and take profits run without ask
 
 ## Autopilot
 
-Send `/auto 0.05` to give it a budget of 0.05 ETH. It reads GeckoTerminal's lists of trending and busy tokens, and keeps those with a Uniswap v2 or v3 pool against ETH holding at least 5 ETH. It skips pools under $30,000, under a day old, with little trading, more sellers than buyers, or a price that already spiked, and ranks the rest. It buys one when it passes the safety checks and its price rose 1% or more over 5 to 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
+Send `/auto 0.05` to give it a budget of 0.05 ETH. It reads GeckoTerminal's lists of trending and busy tokens, and keeps those with a Uniswap v2 or v3 pool against ETH holding at least 5 ETH. It skips pools under $200,000, under 90 days old, with little trading, more sellers than buyers, or a price that already spiked, and ranks the rest. It buys one when it passes the safety checks and its price rose 1% or more over 5 to 10 minutes. Each trade is a fifth of the budget, never above your per-trade limit.
 
-It sells at +6%, at -5%, on a 2% fall after being 3% up, or after 2 hours. On Windows it asks the PC not to sleep while it runs. It also sells early if a quarter of the money leaves the pool, or if sellers take over. It stops by itself after losing half the budget. None of this makes a token safe. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
+It sells at +6%, at -5%, on a 2% fall after being 3% up, or after 2 hours. On Windows it asks the PC not to sleep while it runs. It also sells early if a quarter of the money leaves the pool, or if sellers take over. It stops by itself after losing half the budget. None of this makes a token safe. If a token blocks your wallet after you buy it, no one can sell it: the bot says so, writes it off and switches autopilot off. `/auto` shows progress, `/auto off` stops buying, `/auto sell` sells everything.
 
 It does not snipe brand-new launches: on Base those mostly start on Uniswap v4 and other exchanges this bot cannot trade on.
 

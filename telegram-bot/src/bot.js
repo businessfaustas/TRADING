@@ -65,7 +65,7 @@ class Bot {
     const e = this.eng, wei = e.maxTrade < 10n ** 16n ? e.maxTrade : 10n ** 16n, c = await e.check(a, wei); if (!c.t) return this.send(h(c.problems[0]));
     const L = [`<b>${code(c.t.sym)}</b>\n${code(a)}`]; if (c.out) { const per = Number(wei) / 1e18 / (Number(c.expect) / 10 ** c.t.dec || 1); L.push(`Price ${short(per)} ETH\nPool holds ${eth(c.liq)}${await this.usd(c.liq)}\nTax: buy ${pct(c.buyTax).replace('+', '')}, sell ${c.stage == 2 ? pct(c.sellTax).replace('+', '') : 'unknown'}`); }
     if (c.problems.length) return this.send(`${L.join('\n\n')}\n\n⛔ <b>I will not buy this.</b>\n${c.problems.map(h).join('\n')}`, [[b('Check again', 't:' + a)], ...(e.s.pos[a] ? [[b('Your position', 'p:' + a)]] : [])]);
-    L.push(`✅ A test buy and sale both worked.${c.notes.length ? '\n⚠️ ' + c.notes.map(h).join('\n') : ''}\nThis can change later. A passing test does not make a token a good buy.`);
+    L.push(`✅ A test buy and sale both worked.${c.notes.length ? '\n⚠️ ' + c.notes.map(h).join('\n') : ''}\nIt cannot tell whether the token will block you after you buy, which new tokens sometimes do. A passing test does not make a token a good buy.`);
     const A = e.cfg.amounts.filter(x => parseEther(x) <= e.maxTrade); return this.send(L.join('\n\n'), [A.map(x => b(x + ' ETH', `b:${a}:${x}`)), [b('Other amount', 'b:' + a), b('Buy if it drops', 'd:' + a)], ...(e.s.pos[a] ? [[b('Your position', 'p:' + a)]] : [])]);
   }
   wei(v) { v = num(v); if (!v || !(+v > 0)) throw new Refused('Send an amount in ETH, such as 0.01.'); return parseEther(v); }
